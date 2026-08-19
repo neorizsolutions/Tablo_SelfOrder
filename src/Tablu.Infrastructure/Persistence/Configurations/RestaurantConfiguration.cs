@@ -11,6 +11,9 @@ namespace Tablu.Infrastructure.Persistence.Configurations
             builder.ToTable("restaurants");
             builder.HasKey(r => r.Id);
             builder.Property(r => r.Name).IsRequired().HasMaxLength(100);
+            builder.Property(r => r.Address).HasMaxLength(200);
+            builder.Property(r => r.Phone).HasMaxLength(20);
+            builder.Property(r => r.Logo).HasMaxLength(500);
         }
     }
 }

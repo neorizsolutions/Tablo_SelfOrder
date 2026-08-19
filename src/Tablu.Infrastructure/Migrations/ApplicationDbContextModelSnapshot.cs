@@ -151,20 +151,82 @@ namespace Tablu.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("LastModifiedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Logo")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.HasKey("Id");
 
                     b.ToTable("restaurants", (string)null);
+                });
+
+            modelBuilder.Entity("Tablu.Domain.Entities.RestaurantSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime?>("LastModifiedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("OrderingEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("ServiceChargeEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("ServiceChargeRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<bool>("TaxEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("Timezone")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId")
+                        .IsUnique();
+
+                    b.ToTable("restaurant_settings", (string)null);
                 });
 
             modelBuilder.Entity("Tablu.Domain.Entities.Role", b =>
@@ -245,6 +307,17 @@ namespace Tablu.Infrastructure.Migrations
                     b.Navigation("Restaurant");
                 });
 
+            modelBuilder.Entity("Tablu.Domain.Entities.RestaurantSettings", b =>
+                {
+                    b.HasOne("Tablu.Domain.Entities.Restaurant", "Restaurant")
+                        .WithOne("Settings")
+                        .HasForeignKey("Tablu.Domain.Entities.RestaurantSettings", "RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
             modelBuilder.Entity("Tablu.Domain.Entities.Role", b =>
                 {
                     b.HasOne("Tablu.Domain.Entities.Restaurant", "Restaurant")
@@ -289,6 +362,8 @@ namespace Tablu.Infrastructure.Migrations
                     b.Navigation("Employees");
 
                     b.Navigation("Roles");
+
+                    b.Navigation("Settings");
                 });
 
             modelBuilder.Entity("Tablu.Domain.Entities.Role", b =>

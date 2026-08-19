@@ -26,6 +26,7 @@ namespace Tablu.Infrastructure.Persistence
         public DbSet<Permission> Permissions => Set<Permission>();
         public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
         public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+        public DbSet<RestaurantSettings> RestaurantSettings => Set<RestaurantSettings>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -39,6 +40,7 @@ namespace Tablu.Infrastructure.Persistence
             modelBuilder.Entity<Role>().HasQueryFilter(r => !_currentTenant.IsTenantSet || r.RestaurantId == null || r.RestaurantId == _currentTenant.Id);
             
             modelBuilder.Entity<RefreshToken>().HasQueryFilter(rt => !_currentTenant.IsTenantSet || rt.RestaurantId == _currentTenant.Id);
+            modelBuilder.Entity<RestaurantSettings>().HasQueryFilter(s => !_currentTenant.IsTenantSet || s.RestaurantId == _currentTenant.Id);
         }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

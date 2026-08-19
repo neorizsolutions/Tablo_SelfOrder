@@ -100,6 +100,16 @@ namespace Tablu.Application.Services
             await _context.Restaurants.AddAsync(restaurant, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
+            // Provision default RestaurantSettings
+            var settings = new RestaurantSettings
+            {
+                RestaurantId = restaurant.Id,
+                Currency = "INR",
+                Timezone = "UTC"
+            };
+            await _context.RestaurantSettings.AddAsync(settings, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
             // Find System Role RestaurantOwner (seeded globally, RestaurantId = null)
             var ownerRole = await _context.Roles
                 .FirstOrDefaultAsync(r => r.Name == "RestaurantOwner" && r.RestaurantId == null, cancellationToken);
