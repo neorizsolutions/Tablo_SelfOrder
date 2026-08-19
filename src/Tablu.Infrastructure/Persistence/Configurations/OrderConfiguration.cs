@@ -15,6 +15,13 @@ namespace Tablu.Infrastructure.Persistence.Configurations
                 .IsRequired()
                 .HasMaxLength(50);
 
+            builder.Property(o => o.PublicOrderToken)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            builder.HasIndex(o => o.PublicOrderToken)
+                .IsUnique();
+
             builder.Property(o => o.Status)
                 .IsRequired()
                 .HasConversion<int>(); // Persist enum as integer

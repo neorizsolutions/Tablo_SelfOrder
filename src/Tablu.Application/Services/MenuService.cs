@@ -372,6 +372,61 @@ namespace Tablu.Application.Services
             await _context.SaveChangesAsync(cancellationToken);
         }
 
+        public async Task<PublicMenuResponse> GetPublicMenuAsync(string qrToken, CancellationToken cancellationToken = default)
+        {
+            var table = await _context.RestaurantTables
+                .Include(t => t.Restaurant)
+                .ThenInclude(r => r.Settings)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.QrToken == qrToken, cancellationToken);
+
+            if (table == null)
+            {
+                throw new KeyNotFoundException("Invalid or expired QR code.");
+            }
+
+            if (!table.IsActive)
+            {
+                throw new DomainException("This table is currently unavailable for ordering.");
+            }
+
+            if (table.Restaurant.Settings == null || !table.Restaurant.Settings.OrderingEnabled)
+            {
+                throw new DomainException("Online ordering is currently unavailable.");
+            }
+
+            var restaurantId = table.RestaurantId;
+
+            var categories = await _context.MenuCategories
+                .Include(c => c.Items)
+                .IgnoreQueryFilters()
+                .Where(c => c.RestaurantId == restaurantId && c.IsActive)
+                .OrderBy(c => c.DisplayOrder)
+                .ThenBy(c => c.Name)
+                .ToListAsync(cancellationToken);
+
+            var publicCategories = categories.Select(c => new PublicMenuCategoryResponse(
+                c.Id,
+                c.Name,
+                c.Description,
+                c.DisplayOrder,
+                c.Items
+                    .Where(i => i.IsActive && i.IsAvailable)
+                    .OrderBy(i => i.DisplayOrder)
+                    .ThenBy(i => i.Name)
+                    .Select(i => new PublicMenuItemResponse(i.Id, i.Name, i.Description, i.Price, i.Image, i.IsAvailable, i.DisplayOrder))
+            )).ToList();
+
+            return new PublicMenuResponse(
+                table.Restaurant.Name,
+                table.Restaurant.Logo,
+                table.TableNumber,
+                table.Restaurant.Settings.Currency,
+                table.Restaurant.Settings.OrderingEnabled,
+                publicCategories
+            );
+        }
+
         #endregion
     }
 }

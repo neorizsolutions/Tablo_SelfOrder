@@ -9,6 +9,7 @@ namespace Tablu.Domain.Entities
     public class Order : BaseEntity
     {
         public string OrderNumber { get; set; } = string.Empty;
+        public string PublicOrderToken { get; set; } = string.Empty;
         public OrderStatus Status { get; set; } = OrderStatus.Placed;
         public decimal Subtotal { get; set; }
         public decimal Discount { get; set; } = 0.00m;

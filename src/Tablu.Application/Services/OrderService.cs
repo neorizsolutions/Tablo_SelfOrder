@@ -32,13 +32,16 @@ namespace Tablu.Application.Services
             return _currentTenant.Id.Value;
         }
 
-        public async Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, CancellationToken cancellationToken = default)
+        private async Task<Order> CreateOrderInternalAsync(
+            Guid tenantId,
+            Guid tableId,
+            IEnumerable<CreateOrderItemRequest> items,
+            CancellationToken cancellationToken)
         {
-            var tenantId = GetRequiredTenantId();
-
             // 1. Validate Table
             var table = await _context.RestaurantTables
-                .FirstOrDefaultAsync(t => t.Id == request.TableId && t.RestaurantId == tenantId, cancellationToken);
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.Id == tableId && t.RestaurantId == tenantId, cancellationToken);
 
             if (table == null)
             {
@@ -51,12 +54,12 @@ namespace Tablu.Application.Services
             }
 
             // 2. Normalize and check empty order
-            if (request.Items == null || !request.Items.Any())
+            if (items == null || !items.Any())
             {
                 throw new DomainException("Order must contain at least one item.");
             }
 
-            var normalizedItems = request.Items
+            var normalizedItems = items
                 .GroupBy(i => i.MenuItemId)
                 .Select(g => new { MenuItemId = g.Key, Quantity = g.Sum(x => x.Quantity) })
                 .ToList();
@@ -65,6 +68,7 @@ namespace Tablu.Application.Services
             var menuItemIds = normalizedItems.Select(ni => ni.MenuItemId).ToList();
             var menuItems = await _context.MenuItems
                 .Include(mi => mi.Category)
+                .IgnoreQueryFilters()
                 .Where(mi => menuItemIds.Contains(mi.Id) && mi.RestaurantId == tenantId)
                 .ToListAsync(cancellationToken);
 
@@ -93,6 +97,7 @@ namespace Tablu.Application.Services
 
             // 4. Fetch Restaurant settings for taxes & charges
             var settings = await _context.RestaurantSettings
+                .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(s => s.RestaurantId == tenantId, cancellationToken);
 
             decimal subtotal = 0.00m;
@@ -141,6 +146,7 @@ namespace Tablu.Application.Services
             var order = new Order
             {
                 OrderNumber = orderNumber,
+                PublicOrderToken = Guid.NewGuid().ToString("N"),
                 Status = OrderStatus.Placed,
                 Subtotal = subtotal,
                 Discount = 0.00m,
@@ -148,14 +154,85 @@ namespace Tablu.Application.Services
                 ServiceCharge = serviceCharge,
                 Total = total,
                 RestaurantId = tenantId,
-                RestaurantTableId = request.TableId,
+                RestaurantTableId = tableId,
                 Items = orderItems
             };
 
             await _context.Orders.AddAsync(order, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
+            return order;
+        }
+
+        public async Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var order = await CreateOrderInternalAsync(tenantId, request.TableId, request.Items, cancellationToken);
             return MapToResponse(order);
+        }
+
+        public async Task<PublicOrderResponse> CreatePublicOrderAsync(CreatePublicOrderRequest request, CancellationToken cancellationToken = default)
+        {
+            // Resolve QR context anonymously (ignore query filters because there's no staff claims token)
+            var table = await _context.RestaurantTables
+                .Include(t => t.Restaurant)
+                .ThenInclude(r => r.Settings)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.QrToken == request.QrToken, cancellationToken);
+
+            if (table == null)
+            {
+                throw new KeyNotFoundException("Invalid or expired QR code.");
+            }
+
+            if (!table.IsActive)
+            {
+                throw new DomainException("This table is currently unavailable for ordering.");
+            }
+
+            if (table.Restaurant.Settings == null || !table.Restaurant.Settings.OrderingEnabled)
+            {
+                throw new DomainException("Online ordering is currently unavailable.");
+            }
+
+            var order = await CreateOrderInternalAsync(table.RestaurantId, table.Id, request.Items, cancellationToken);
+
+            return MapPublicResponse(order, table.Restaurant.Name, table.TableNumber);
+        }
+
+        public async Task<PublicOrderResponse> GetPublicOrderAsync(string publicOrderToken, CancellationToken cancellationToken = default)
+        {
+            var order = await _context.Orders
+                .Include(o => o.Items)
+                .Include(o => o.Table)
+                .Include(o => o.Restaurant)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            return MapPublicResponse(order, order.Restaurant.Name, order.Table.TableNumber);
+        }
+
+        private PublicOrderResponse MapPublicResponse(Order order, string restaurantName, string tableNumber)
+        {
+            return new PublicOrderResponse(
+                order.OrderNumber,
+                restaurantName,
+                tableNumber,
+                order.Status.ToString().ToUpper(),
+                order.Subtotal,
+                order.Discount,
+                order.Tax,
+                order.ServiceCharge,
+                order.Total,
+                order.Items.Select(i => new PublicOrderItemResponse(i.ItemName, i.UnitPrice, i.Quantity, i.LineTotal)),
+                order.CreatedUtc,
+                order.PublicOrderToken
+            );
         }
 
         public async Task<IEnumerable<OrderResponse>> GetOrdersAsync(CancellationToken cancellationToken = default)
@@ -289,7 +366,8 @@ namespace Tablu.Application.Services
                 order.RestaurantId,
                 order.RestaurantTableId,
                 order.Items.Select(i => new OrderItemResponse(i.Id, i.MenuItemId, i.ItemName, i.UnitPrice, i.Quantity, i.LineTotal)),
-                order.CreatedUtc
+                order.CreatedUtc,
+                order.PublicOrderToken
             );
         }
     }

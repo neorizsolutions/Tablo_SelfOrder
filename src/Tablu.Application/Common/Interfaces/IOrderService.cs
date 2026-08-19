@@ -16,5 +16,9 @@ namespace Tablu.Application.Common.Interfaces
         Task<OrderResponse> ReadyOrderAsync(Guid id, CancellationToken cancellationToken = default);
         Task<OrderResponse> ServeOrderAsync(Guid id, CancellationToken cancellationToken = default);
         Task<OrderResponse> CancelOrderAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // Public Operations
+        Task<PublicOrderResponse> CreatePublicOrderAsync(CreatePublicOrderRequest request, CancellationToken cancellationToken = default);
+        Task<PublicOrderResponse> GetPublicOrderAsync(string publicOrderToken, CancellationToken cancellationToken = default);
     }
 }

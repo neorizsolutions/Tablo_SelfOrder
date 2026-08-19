@@ -198,6 +198,11 @@ namespace Tablu.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<string>("PublicOrderToken")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<Guid>("RestaurantId")
                         .HasColumnType("uuid");
 
@@ -224,6 +229,9 @@ namespace Tablu.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PublicOrderToken")
+                        .IsUnique();
 
                     b.HasIndex("RestaurantId");
 

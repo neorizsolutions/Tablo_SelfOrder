@@ -15,6 +15,7 @@ namespace Tablu.Application.Orders
         Guid RestaurantId,
         Guid RestaurantTableId,
         IEnumerable<OrderItemResponse> Items,
-        DateTime CreatedAtUtc
+        DateTime CreatedAtUtc,
+        string PublicOrderToken
     );
 }

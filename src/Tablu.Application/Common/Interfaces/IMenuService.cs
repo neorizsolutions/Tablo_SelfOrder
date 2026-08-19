@@ -26,5 +26,8 @@ namespace Tablu.Application.Common.Interfaces
         Task<MenuItemResponse> DeactivateItemAsync(Guid id, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> SetItemAvailabilityAsync(Guid id, bool isAvailable, CancellationToken cancellationToken = default);
         Task DeleteItemAsync(Guid id, CancellationToken cancellationToken = default);
+
+        // Public Operations
+        Task<PublicMenuResponse> GetPublicMenuAsync(string qrToken, CancellationToken cancellationToken = default);
     }
 }
