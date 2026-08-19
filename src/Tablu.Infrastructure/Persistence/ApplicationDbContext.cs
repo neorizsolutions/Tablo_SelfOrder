@@ -28,6 +28,8 @@ namespace Tablu.Infrastructure.Persistence
         public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
         public DbSet<RestaurantSettings> RestaurantSettings => Set<RestaurantSettings>();
         public DbSet<RestaurantTable> RestaurantTables => Set<RestaurantTable>();
+        public DbSet<MenuCategory> MenuCategories => Set<MenuCategory>();
+        public DbSet<MenuItem> MenuItems => Set<MenuItem>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -43,6 +45,8 @@ namespace Tablu.Infrastructure.Persistence
             modelBuilder.Entity<RefreshToken>().HasQueryFilter(rt => !_currentTenant.IsTenantSet || rt.RestaurantId == _currentTenant.Id);
             modelBuilder.Entity<RestaurantSettings>().HasQueryFilter(s => !_currentTenant.IsTenantSet || s.RestaurantId == _currentTenant.Id);
             modelBuilder.Entity<RestaurantTable>().HasQueryFilter(t => !_currentTenant.IsTenantSet || t.RestaurantId == _currentTenant.Id);
+            modelBuilder.Entity<MenuCategory>().HasQueryFilter(c => !_currentTenant.IsTenantSet || c.RestaurantId == _currentTenant.Id);
+            modelBuilder.Entity<MenuItem>().HasQueryFilter(i => !_currentTenant.IsTenantSet || i.RestaurantId == _currentTenant.Id);
         }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

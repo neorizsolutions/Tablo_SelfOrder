@@ -1,0 +1,22 @@
+using System;
+using Tablu.Domain.Common;
+
+namespace Tablu.Domain.Entities
+{
+    public class MenuItem : BaseEntity
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public decimal Price { get; set; }
+        public string? Image { get; set; }
+        public bool IsAvailable { get; set; } = true;
+        public bool IsActive { get; set; } = true;
+        public int DisplayOrder { get; set; } = 0;
+
+        public Guid MenuCategoryId { get; set; }
+        public MenuCategory Category { get; set; } = null!;
+
+        public Guid RestaurantId { get; set; }
+        public Restaurant Restaurant { get; set; } = null!;
+    }
+}
