@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Claims;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Tablu.Application.Auth.Commands.Login;
+using Tablu.Application.Auth.Commands.RefreshToken;
+using Tablu.Application.Auth.Commands.RegisterOwner;
+using Tablu.Application.Common.Interfaces;
+using Tablu.Application.Common.Settings;
+using Tablu.Domain.Entities;
+using Tablu.Domain.Exceptions;
+
+namespace Tablu.Application.Services
+{
+    public class AuthService : IAuthService
+    {
+        private readonly IApplicationDbContext _context;
+        private readonly IPasswordHasher _passwordHasher;
+        private readonly IJwtTokenGenerator _jwtTokenGenerator;
+        private readonly JwtSettings _jwtSettings;
+
+        public AuthService(
+            IApplicationDbContext context,
+            IPasswordHasher passwordHasher,
+            IJwtTokenGenerator jwtTokenGenerator,
+            IOptions<JwtSettings> jwtSettings)
+        {
+            _context = context;
+            _passwordHasher = passwordHasher;
+            _jwtTokenGenerator = jwtTokenGenerator;
+            _jwtSettings = jwtSettings.Value;
+        }
+
+        public async Task<LoginResponse> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default)
+        {
+            var employee = await _context.Employees
+                .Include(e => e.Role)
+                    .ThenInclude(r => r.RolePermissions)
+                        .ThenInclude(rp => rp.Permission)
+                .Include(e => e.Restaurant)
+                .FirstOrDefaultAsync(e => e.Email == request.Email, cancellationToken);
+
+            if (employee == null || !_passwordHasher.VerifyPassword(request.Password, employee.PasswordHash))
+            {
+                throw new DomainException("Invalid email or password.");
+            }
+
+            if (!employee.IsActive)
+            {
+                throw new DomainException("User account is inactive.");
+            }
+
+            var permissions = employee.Role.RolePermissions
+                .Select(rp => rp.Permission.Name)
+                .ToList();
+
+            var (accessToken, expiresAt) = _jwtTokenGenerator.GenerateAccessToken(employee, permissions);
+            var refreshToken = _jwtTokenGenerator.GenerateRefreshToken();
+
+            var refreshTokenEntity = new RefreshToken
+            {
+                Token = refreshToken,
+                ExpiryTime = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays),
+                EmployeeId = employee.Id,
+                CreatedByIp = ipAddress,
+                RestaurantId = employee.RestaurantId
+            };
+
+            await _context.RefreshTokens.AddAsync(refreshTokenEntity, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return new LoginResponse(
+                accessToken,
+                refreshToken,
+                expiresAt,
+                new UserDto(employee.Id, employee.Username, employee.Email, employee.Role.Name),
+                employee.Restaurant != null ? new TenantDto(employee.Restaurant.Id, employee.Restaurant.Name) : null,
+                permissions
+            );
+        }
+
+        public async Task<LoginResponse> RegisterOwnerAsync(RegisterOwnerRequest request, CancellationToken cancellationToken = default)
+        {
+            // Verify if email or username is already taken
+            var exists = await _context.Employees.AnyAsync(e => e.Email == request.Email || e.Username == request.Username, cancellationToken);
+            if (exists)
+            {
+                throw new DomainException("Username or Email is already taken.");
+            }
+
+            // Create Restaurant (Tenant)
+            var restaurant = new Restaurant
+            {
+                Name = request.RestaurantName
+            };
+            await _context.Restaurants.AddAsync(restaurant, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // Find System Role RestaurantOwner (seeded globally, RestaurantId = null)
+            var ownerRole = await _context.Roles
+                .FirstOrDefaultAsync(r => r.Name == "RestaurantOwner" && r.RestaurantId == null, cancellationToken);
+
+            if (ownerRole == null)
+            {
+                throw new DomainException("Default roles are not seeded.");
+            }
+
+            // Create Employee (Owner) linked to the new Restaurant
+            var employee = new Employee
+            {
+                Username = request.Username,
+                Email = request.Email,
+                PasswordHash = _passwordHasher.HashPassword(request.Password),
+                RestaurantId = restaurant.Id,
+                RoleId = ownerRole.Id
+            };
+            await _context.Employees.AddAsync(employee, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // Fetch owner permissions
+            var permissions = await _context.RolePermissions
+                .Include(rp => rp.Permission)
+                .Where(rp => rp.RoleId == ownerRole.Id)
+                .Select(rp => rp.Permission.Name)
+                .ToListAsync(cancellationToken);
+
+            var (accessToken, expiresAt) = _jwtTokenGenerator.GenerateAccessToken(employee, permissions);
+            var refreshToken = _jwtTokenGenerator.GenerateRefreshToken();
+
+            var refreshTokenEntity = new RefreshToken
+            {
+                Token = refreshToken,
+                ExpiryTime = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays),
+                EmployeeId = employee.Id,
+                RestaurantId = restaurant.Id
+            };
+            await _context.RefreshTokens.AddAsync(refreshTokenEntity, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return new LoginResponse(
+                accessToken,
+                refreshToken,
+                expiresAt,
+                new UserDto(employee.Id, employee.Username, employee.Email, ownerRole.Name),
+                new TenantDto(restaurant.Id, restaurant.Name),
+                permissions
+            );
+        }
+
+        public async Task<LoginResponse> RefreshTokenAsync(RefreshTokenRequest request, string? ipAddress, CancellationToken cancellationToken = default)
+        {
+            var dbRefreshToken = await _context.RefreshTokens
+                .Include(rt => rt.Employee)
+                    .ThenInclude(e => e.Role)
+                        .ThenInclude(r => r.RolePermissions)
+                            .ThenInclude(rp => rp.Permission)
+                .Include(rt => rt.Employee)
+                    .ThenInclude(e => e.Restaurant)
+                .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken, cancellationToken);
+
+            if (dbRefreshToken == null)
+            {
+                throw new DomainException("Invalid refresh token.");
+            }
+
+            if (dbRefreshToken.ExpiryTime <= DateTime.UtcNow)
+            {
+                throw new DomainException("Expired refresh token.");
+            }
+
+            if (dbRefreshToken.IsRevoked)
+            {
+                throw new DomainException("Revoked refresh token.");
+            }
+
+            // Validate matching AccessToken owner
+            var principal = _jwtTokenGenerator.GetPrincipalFromExpiredToken(request.AccessToken);
+            if (principal == null)
+            {
+                throw new DomainException("Invalid access token.");
+            }
+
+            var userIdClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!Guid.TryParse(userIdClaim, out var userId) || userId != dbRefreshToken.EmployeeId)
+            {
+                throw new DomainException("Token mismatch.");
+            }
+
+            // Revoke old refresh token
+            dbRefreshToken.IsRevoked = true;
+            dbRefreshToken.RevokedByIp = ipAddress;
+            dbRefreshToken.LastModifiedUtc = DateTime.UtcNow;
+
+            // Generate new token pair
+            var employee = dbRefreshToken.Employee;
+            var permissions = employee.Role.RolePermissions
+                .Select(rp => rp.Permission.Name)
+                .ToList();
+
+            var (newAccessToken, expiresAt) = _jwtTokenGenerator.GenerateAccessToken(employee, permissions);
+            var newRefreshToken = _jwtTokenGenerator.GenerateRefreshToken();
+
+            var newRefreshTokenEntity = new RefreshToken
+            {
+                Token = newRefreshToken,
+                ExpiryTime = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays),
+                EmployeeId = employee.Id,
+                CreatedByIp = ipAddress,
+                RestaurantId = employee.RestaurantId
+            };
+
+            await _context.RefreshTokens.AddAsync(newRefreshTokenEntity, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return new LoginResponse(
+                newAccessToken,
+                newRefreshToken,
+                expiresAt,
+                new UserDto(employee.Id, employee.Username, employee.Email, employee.Role.Name),
+                employee.Restaurant != null ? new TenantDto(employee.Restaurant.Id, employee.Restaurant.Name) : null,
+                permissions
+            );
+        }
+
+        public async Task RevokeTokenAsync(string refreshToken, string? ipAddress, CancellationToken cancellationToken = default)
+        {
+            var dbRefreshToken = await _context.RefreshTokens
+                .FirstOrDefaultAsync(rt => rt.Token == refreshToken, cancellationToken);
+
+            if (dbRefreshToken == null)
+            {
+                throw new DomainException("Invalid refresh token.");
+            }
+
+            if (dbRefreshToken.IsRevoked)
+            {
+                return; // Already revoked, ignore
+            }
+
+            dbRefreshToken.IsRevoked = true;
+            dbRefreshToken.RevokedByIp = ipAddress;
+            dbRefreshToken.LastModifiedUtc = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+    }
+}

@@ -1,13 +1,17 @@
 using System;
+using System.Text;
 using System.Threading.Tasks;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using Tablu.Api.Middleware;
 using Tablu.Application;
+using Tablu.Application.Common.Settings;
 using Tablu.Infrastructure;
 using Tablu.Infrastructure.Persistence;
 
@@ -42,6 +46,34 @@ namespace Tablu.Api
                 // Add layers dependency injection
                 builder.Services.AddApplicationServices();
                 builder.Services.AddInfrastructureServices(builder.Configuration);
+
+                // Register HttpContextAccessor
+                builder.Services.AddHttpContextAccessor();
+
+                // Configure JWT authentication
+                var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
+                                  ?? throw new InvalidOperationException("JwtSettings section is missing from configuration.");
+                builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
+
+                builder.Services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+                    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+                })
+                .AddJwtBearer(options =>
+                {
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidateAudience = true,
+                        ValidateLifetime = true,
+                        ValidateIssuerSigningKey = true,
+                        ValidIssuer = jwtSettings.Issuer,
+                        ValidAudience = jwtSettings.Audience,
+                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret)),
+                        ClockSkew = TimeSpan.Zero
+                    };
+                });
 
                 // Add CORS
                 builder.Services.AddCors(options =>
@@ -80,6 +112,32 @@ namespace Tablu.Api
                         Title = "Tablu API",
                         Version = "v1",
                         Description = "Multi-Tenant Restaurant SaaS API foundation"
+                    });
+
+                    // Add JWT Bearer Security Definition
+                    options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                    {
+                        Name = "Authorization",
+                        Type = Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey,
+                        Scheme = "Bearer",
+                        BearerFormat = "JWT",
+                        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+                        Description = "Enter 'Bearer' [space] and then your valid token in the text input below.\r\n\r\nExample: \"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\""
+                    });
+
+                    options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+                    {
+                        {
+                            new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                            {
+                                Reference = new Microsoft.OpenApi.Models.OpenApiReference
+                                {
+                                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
+                                    Id = "Bearer"
+                                }
+                            },
+                            Array.Empty<string>()
+                        }
                     });
                 });
 
@@ -121,6 +179,7 @@ namespace Tablu.Api
 
                 app.UseCors("CorsPolicy");
 
+                app.UseAuthentication();
                 app.UseAuthorization();
 
                 app.MapControllers();

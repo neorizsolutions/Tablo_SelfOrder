@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Tablu.Application\Tablu.Application.csproj" />
+    <ProjectReference Include="..\..\src\Tablu.Infrastructure\Tablu.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
