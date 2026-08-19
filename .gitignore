@@ -1,0 +1,43 @@
+# --- .NET Build & Temp files ---
+[Db]in/
+[Oo]bj/
+*.user
+*.useros
+*.userprefs
+.vs/
+.vscode/
+*.suo
+*.sln.docstates
+
+# --- EF Core ---
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# --- Node & Frontend ---
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.development.local
+.env.local
+.env.production.local
+.env.test.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+
+# --- OS / Misc ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*.bak
+*.tmp
+logs/
+*.log
