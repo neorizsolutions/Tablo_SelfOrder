@@ -17,6 +17,8 @@ namespace Tablu.Application.Common.Interfaces
         DbSet<RestaurantTable> RestaurantTables { get; }
         DbSet<MenuCategory> MenuCategories { get; }
         DbSet<MenuItem> MenuItems { get; }
+        DbSet<Order> Orders { get; }
+        DbSet<OrderItem> OrderItems { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }

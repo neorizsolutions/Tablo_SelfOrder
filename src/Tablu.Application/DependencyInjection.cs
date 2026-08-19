@@ -17,6 +17,7 @@ namespace Tablu.Application
             services.AddScoped<IRestaurantService, RestaurantService>();
             services.AddScoped<ITableService, TableService>();
             services.AddScoped<IMenuService, MenuService>();
+            services.AddScoped<IOrderService, OrderService>();
 
             return services;
         }
