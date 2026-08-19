@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchPublicOrder, PublicOrderResponse } from '../../services/api';
+import { fetchPublicOrder } from '../../services/api';
+import type { PublicOrderResponse } from '../../services/api';
 import './TrackOrderPage.css';
 
 const STATUS_STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'SERVED'];

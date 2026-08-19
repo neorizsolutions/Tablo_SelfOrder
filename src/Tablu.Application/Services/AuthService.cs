@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Tablu.Application.Auth.Commands.Login;
 using Tablu.Application.Auth.Commands.RefreshToken;
 using Tablu.Application.Auth.Commands.RegisterOwner;
+using Tablu.Application.Auth.Queries.GetCurrentUser;
 using Tablu.Application.Common.Interfaces;
 using Tablu.Application.Common.Settings;
 using Tablu.Domain.Entities;
@@ -22,17 +23,20 @@ namespace Tablu.Application.Services
         private readonly IPasswordHasher _passwordHasher;
         private readonly IJwtTokenGenerator _jwtTokenGenerator;
         private readonly JwtSettings _jwtSettings;
+        private readonly ICurrentUser _currentUser;
 
         public AuthService(
             IApplicationDbContext context,
             IPasswordHasher passwordHasher,
             IJwtTokenGenerator jwtTokenGenerator,
-            IOptions<JwtSettings> jwtSettings)
+            IOptions<JwtSettings> jwtSettings,
+            ICurrentUser currentUser)
         {
             _context = context;
             _passwordHasher = passwordHasher;
             _jwtTokenGenerator = jwtTokenGenerator;
             _jwtSettings = jwtSettings.Value;
+            _currentUser = currentUser;
         }
 
         public async Task<LoginResponse> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default)
@@ -256,6 +260,41 @@ namespace Tablu.Application.Services
             dbRefreshToken.LastModifiedUtc = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task<MeResponse> GetCurrentUserAsync(CancellationToken cancellationToken = default)
+        {
+            if (!_currentUser.IsAuthenticated || !_currentUser.Id.HasValue)
+            {
+                throw new UnauthorizedAccessException("User is not authenticated.");
+            }
+
+            var employee = await _context.Employees
+                .Include(e => e.Role)
+                    .ThenInclude(r => r.RolePermissions)
+                        .ThenInclude(rp => rp.Permission)
+                .Include(e => e.Restaurant)
+                .FirstOrDefaultAsync(e => e.Id == _currentUser.Id.Value, cancellationToken);
+
+            if (employee == null)
+            {
+                throw new KeyNotFoundException("Authenticated user not found.");
+            }
+
+            var permissions = employee.Role.RolePermissions
+                .Select(rp => rp.Permission.Name)
+                .OrderBy(p => p)
+                .ToList();
+
+            return new MeResponse(
+                UserId: employee.Id,
+                Name: employee.Username,
+                Email: employee.Email,
+                RestaurantId: employee.RestaurantId,
+                RestaurantName: employee.Restaurant?.Name,
+                Role: employee.Role.Name,
+                Permissions: permissions
+            );
         }
     }
 }

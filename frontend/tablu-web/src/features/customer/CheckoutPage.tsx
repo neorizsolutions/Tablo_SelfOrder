@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchPublicMenu, createPublicOrder, PublicMenuResponse } from '../../services/api';
+import { fetchPublicMenu, createPublicOrder } from '../../services/api';
+import type { PublicMenuResponse } from '../../services/api';
 import { useCart } from '../../hooks/useCart';
 import './CheckoutPage.css';
 

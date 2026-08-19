@@ -1,10 +1,12 @@
 using System.Threading.Tasks;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Tablu.Api.Common;
 using Tablu.Application.Auth.Commands.Login;
 using Tablu.Application.Auth.Commands.RefreshToken;
 using Tablu.Application.Auth.Commands.RegisterOwner;
+using Tablu.Application.Auth.Queries.GetCurrentUser;
 using Tablu.Application.Common.Interfaces;
 
 namespace Tablu.Api.Controllers.v1
@@ -48,6 +50,19 @@ namespace Tablu.Api.Controllers.v1
             var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
             await _authService.RevokeTokenAsync(request.RefreshToken, ipAddress);
             return Ok(ApiResponse<string>.Success("Token revoked", "Refresh token revoked successfully."));
+        }
+
+        /// <summary>
+        /// Returns safe information about the currently authenticated user.
+        /// Requires a valid Bearer token. Returns 401 if unauthenticated.
+        /// Never returns PasswordHash, refresh token data, or secrets.
+        /// </summary>
+        [HttpGet("me")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<MeResponse>>> Me()
+        {
+            var response = await _authService.GetCurrentUserAsync();
+            return Ok(ApiResponse<MeResponse>.Success(response, "Current user retrieved successfully."));
         }
     }
 

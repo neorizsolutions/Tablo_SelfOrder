@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchPublicMenu, PublicMenuResponse, PublicMenuCategoryResponse } from '../../services/api';
+import { fetchPublicMenu } from '../../services/api';
+import type { PublicMenuResponse, PublicMenuCategoryResponse } from '../../services/api';
 import { useCart } from '../../hooks/useCart';
 import './MenuPage.css';
 
@@ -12,7 +13,7 @@ export default function MenuPage() {
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [showCart, setShowCart] = useState(false);
-  const categoryRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const categoryRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const { items, addItem, removeItem, subtotal, totalItems } = useCart(qrToken);
 

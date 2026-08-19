@@ -13,6 +13,7 @@ using Tablu.Api.Common;
 using Tablu.Application.Auth.Commands.Login;
 using Tablu.Application.Auth.Commands.RefreshToken;
 using Tablu.Application.Auth.Commands.RegisterOwner;
+using Tablu.Application.Auth.Queries.GetCurrentUser;
 using Tablu.Application.Employees.Commands.CreateEmployee;
 using Tablu.Application.Employees.Queries.GetEmployee;
 using Xunit;
@@ -220,6 +221,143 @@ namespace Tablu.IntegrationTests
             // 7. Try to fetch the Tenant A employee details using Tenant B's token -> should return 404 Not Found (enforced by EF query filters!)
             var fetchResponse = await clientB.GetAsync($"/api/v1/employees/{newEmployeeId}");
             fetchResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+
+        // ---------------------------------------------------------------
+        // GET /api/v1/auth/me — endpoint tests
+        // ---------------------------------------------------------------
+
+        [Fact]
+        public async Task AuthMe_ShouldReturn401_WhenUnauthenticated()
+        {
+            // Arrange
+            var client = _factory.CreateClient();
+
+            // Act — no Authorization header
+            var response = await client.GetAsync("/api/v1/auth/me");
+
+            // Assert
+            response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        [Fact]
+        public async Task AuthMe_ShouldReturnCurrentUserInfo_WhenAuthenticated()
+        {
+            // Arrange
+            var client = _factory.CreateClient();
+            var suffix = Guid.NewGuid().ToString().Substring(0, 8);
+            var onboardData = await OnboardOwnerAsync(client, suffix);
+
+            var authenticatedClient = _factory.CreateClient();
+            authenticatedClient.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", onboardData.AccessToken);
+
+            // Act
+            var response = await authenticatedClient.GetAsync("/api/v1/auth/me");
+
+            // Assert
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var apiResult = await response.Content.ReadFromJsonAsync<ApiResponse<MeResponse>>();
+            apiResult.Should().NotBeNull();
+            apiResult!.Succeeded.Should().BeTrue();
+
+            var data = apiResult.Data!;
+            data.UserId.Should().Be(onboardData.User.Id);
+            data.Email.Should().Be(onboardData.User.Email);
+            data.Name.Should().Be(onboardData.User.Username);
+            data.Role.Should().Be("RestaurantOwner");
+            data.RestaurantId.Should().Be(onboardData.Tenant!.Id);
+            data.RestaurantName.Should().Be($"Restaurant_{suffix}");
+            data.Permissions.Should().NotBeEmpty();
+            data.Permissions.Should().Contain("employee.view");
+        }
+
+        [Fact]
+        public async Task AuthMe_ShouldNotContainSensitiveData()
+        {
+            // Arrange
+            var client = _factory.CreateClient();
+            var suffix = Guid.NewGuid().ToString().Substring(0, 8);
+            var onboardData = await OnboardOwnerAsync(client, suffix);
+
+            var authenticatedClient = _factory.CreateClient();
+            authenticatedClient.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", onboardData.AccessToken);
+
+            // Act
+            var response = await authenticatedClient.GetAsync("/api/v1/auth/me");
+            var body = await response.Content.ReadAsStringAsync();
+
+            // Assert — response body must not contain any hint of sensitive fields
+            body.Should().NotContainAny("PasswordHash", "passwordHash", "password_hash");
+            body.Should().NotContainAny("RefreshToken", "refreshToken", "refresh_token");
+        }
+
+        [Fact]
+        public async Task AuthMe_ShouldReturn401_WhenTokenIsExpiredOrMalformed()
+        {
+            // Arrange
+            var client = _factory.CreateClient();
+            client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", "this.is.a.malformed.jwt.token");
+
+            // Act
+            var response = await client.GetAsync("/api/v1/auth/me");
+
+            // Assert
+            response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        // ---------------------------------------------------------------
+        // Permission-based authorization tests
+        // ---------------------------------------------------------------
+
+        [Fact]
+        public async Task ProtectedEndpoint_ShouldReturn403_WhenPermissionIsMissing()
+        {
+            // Arrange — register a Waiter (limited permissions)
+            var client = _factory.CreateClient();
+            var suffix = Guid.NewGuid().ToString().Substring(0, 8);
+            var ownerAuth = await OnboardOwnerAsync(client, suffix);
+
+            var ownerClient = _factory.CreateClient();
+            ownerClient.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", ownerAuth.AccessToken);
+
+            // Create a waiter employee under owner's restaurant
+            var waiterRequest = new CreateEmployeeRequest(
+                Username: $"waiter_{suffix}",
+                Email: $"waiter_{suffix}@tablu.com",
+                Password: "SecurePassword123!",
+                RoleName: "Waiter"
+            );
+            var createResp = await ownerClient.PostAsJsonAsync("/api/v1/employees", waiterRequest);
+            createResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            // Login as the waiter
+            var waiterLogin = await client.PostAsJsonAsync("/api/v1/auth/login",
+                new LoginRequest($"waiter_{suffix}@tablu.com", "SecurePassword123!"));
+            var waiterAuth = (await waiterLogin.Content.ReadFromJsonAsync<ApiResponse<LoginResponse>>())!.Data!;
+
+            // Waiter does NOT have employee.create permission
+            waiterAuth.Permissions.Should().NotContain("employee.create");
+
+            var waiterClient = _factory.CreateClient();
+            waiterClient.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", waiterAuth.AccessToken);
+
+            // Act — waiter tries to create an employee (requires employee.create)
+            var anotherEmployeeRequest = new CreateEmployeeRequest(
+                Username: $"staff_{suffix}",
+                Email: $"staff_{suffix}@tablu.com",
+                Password: "SecurePassword123!",
+                RoleName: "Waiter"
+            );
+            var response = await waiterClient.PostAsJsonAsync("/api/v1/employees", anotherEmployeeRequest);
+
+            // Assert — 403 Forbidden (authenticated but lacking permission)
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         }
     }
 }
