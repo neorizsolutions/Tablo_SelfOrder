@@ -229,6 +229,45 @@ namespace Tablu.Infrastructure.Migrations
                     b.ToTable("restaurant_settings", (string)null);
                 });
 
+            modelBuilder.Entity("Tablu.Domain.Entities.RestaurantTable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastModifiedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("QrToken")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TableNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QrToken")
+                        .IsUnique();
+
+                    b.HasIndex("RestaurantId", "TableNumber")
+                        .IsUnique();
+
+                    b.ToTable("restaurant_tables", (string)null);
+                });
+
             modelBuilder.Entity("Tablu.Domain.Entities.Role", b =>
                 {
                     b.Property<Guid>("Id")
@@ -312,6 +351,17 @@ namespace Tablu.Infrastructure.Migrations
                     b.HasOne("Tablu.Domain.Entities.Restaurant", "Restaurant")
                         .WithOne("Settings")
                         .HasForeignKey("Tablu.Domain.Entities.RestaurantSettings", "RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("Tablu.Domain.Entities.RestaurantTable", b =>
+                {
+                    b.HasOne("Tablu.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

@@ -14,6 +14,7 @@ namespace Tablu.Application.Common.Interfaces
         DbSet<RolePermission> RolePermissions { get; }
         DbSet<RefreshToken> RefreshTokens { get; }
         DbSet<RestaurantSettings> RestaurantSettings { get; }
+        DbSet<RestaurantTable> RestaurantTables { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }
