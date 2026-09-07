@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore;
 using System.Text;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -77,15 +78,28 @@ namespace Tablo.Api
                     };
                 });
 
+                // Configure Forwarded Headers for Cloud Run
+                builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
+                {
+                    options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+                    options.KnownNetworks.Clear();
+                    options.KnownProxies.Clear();
+                });
+
                 // Add CORS
+                var allowedOrigins = builder.Configuration.GetValue<string>("AllowedOrigins")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+
                 builder.Services.AddCors(options =>
                 {
                     options.AddPolicy("CorsPolicy", policy =>
                     {
-                        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
-                              .AllowAnyHeader()
-                              .AllowAnyMethod()
-                              .AllowCredentials();
+                        if (allowedOrigins.Length > 0)
+                        {
+                            policy.WithOrigins(allowedOrigins)
+                                  .AllowAnyHeader()
+                                  .AllowAnyMethod()
+                                  .AllowCredentials();
+                        }
                     });
                 });
 
@@ -197,6 +211,47 @@ namespace Tablo.Api
 
                 var app = builder.Build();
 
+                // Intercept for CLI bootstrap
+                if (args.Contains("--seed-admin"))
+                {
+                    Log.Information("Running production bootstrap for Platform Admin...");
+                    using (var scope = app.Services.CreateScope())
+                    {
+                        var initializer = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitializer>();
+                        
+                        var adminEmail = builder.Configuration["Bootstrap:AdminEmail"];
+                        var adminPassword = builder.Configuration["Bootstrap:AdminPassword"];
+                        
+                        if (string.IsNullOrEmpty(adminEmail) || string.IsNullOrEmpty(adminPassword))
+                        {
+                            Log.Fatal("Bootstrap failed: Bootstrap:AdminEmail and Bootstrap:AdminPassword configuration must be provided.");
+                            return;
+                        }
+
+                        try
+                        {
+                            // Ensure DB is migrated
+                            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                            if (dbContext.Database.IsNpgsql())
+                            {
+                                await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.LoadAsync(dbContext.Permissions); // Workaround to ensure type load
+                                await dbContext.Database.MigrateAsync();
+                            }
+
+                            await initializer.SeedEssentialPlatformDataAsync();
+                            await initializer.SeedPlatformAdminAsync(adminEmail, adminPassword);
+                            Log.Information("Platform Admin bootstrap completed successfully.");
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Fatal(ex, "An error occurred during bootstrap.");
+                            throw;
+                        }
+                    }
+                    
+                    return; // Exit application after seeding
+                }
+
                 // Database migration and connection verification at startup in development
                 if (app.Environment.IsDevelopment())
                 {
@@ -217,6 +272,7 @@ namespace Tablo.Api
                 }
 
                 // Middleware pipeline
+                app.UseForwardedHeaders();
                 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
                 app.UseSwagger();

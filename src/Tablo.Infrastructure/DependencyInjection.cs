@@ -34,7 +34,9 @@ namespace Tablo.Infrastructure
             services.AddTransient<IJwtTokenGenerator, JwtTokenGenerator>();
 
             // Add Data Protection and Encryption
-            services.AddDataProtection();
+            var dataProtectionBuilder = services.AddDataProtection()
+                .PersistKeysToDbContext<ApplicationDbContext>();
+
             services.AddScoped<IEncryptionService, DataProtectionEncryptionService>();
 
             // Register Payment Providers

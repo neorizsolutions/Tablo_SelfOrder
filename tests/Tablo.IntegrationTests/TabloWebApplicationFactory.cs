@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 
 namespace Tablo.IntegrationTests
 {
@@ -25,6 +26,14 @@ namespace Tablo.IntegrationTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+
+            builder.ConfigureAppConfiguration((context, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    { "JwtSettings:Secret", "IntegrationTestSuperSecretKey1234567890!" }
+                });
+            });
 
             builder.ConfigureServices(services =>
             {
