@@ -1,0 +1,313 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Tablo.Application.Common.Interfaces;
+using Tablo.Application.Menu;
+using Tablo.Application.Orders;
+using Tablo.Application.Services;
+using Tablo.Domain.Entities;
+using Tablo.Domain.Enums;
+using Tablo.Domain.Exceptions;
+using Tablo.Infrastructure.Persistence;
+using Xunit;
+
+namespace Tablo.UnitTests
+{
+    public class CustomerFlowUnitTests : IDisposable
+    {
+        private readonly ApplicationDbContext _dbContext;
+        private readonly FakeCurrentTenant _fakeTenant;
+        private readonly OrderService _orderService;
+        private readonly MenuService _menuService;
+        private readonly TableService _tableService;
+
+        public CustomerFlowUnitTests()
+        {
+            _fakeTenant = new FakeCurrentTenant();
+
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .Options;
+
+            _dbContext = new ApplicationDbContext(options, _fakeTenant, new FakeEncryptionService());
+            _orderService = new OrderService(_dbContext, _fakeTenant);
+            _menuService = new MenuService(_dbContext, _fakeTenant);
+            _tableService = new TableService(_dbContext);
+        }
+
+        [Fact]
+        public async Task ResolveQrToken_ShouldResolveRestaurantCommonQr_WhenTokenIsValid()
+        {
+            // Arrange
+            var restaurant = new Restaurant
+            {
+                Name = "Gourmet Burgers",
+                QrToken = "common_burger_qr_token"
+            };
+            var settings = new RestaurantSettings
+            {
+                RestaurantId = restaurant.Id,
+                OrderingEnabled = true
+            };
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _tableService.ResolveQrTokenAsync("common_burger_qr_token");
+
+            // Assert
+            result.Should().NotBeNull();
+            result.RestaurantName.Should().Be("Gourmet Burgers");
+            result.TableNumber.Should().BeNull();
+            result.IsOrderingEnabled.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task ResolveQrToken_ShouldResolveTableQr_WhenTokenIsValid()
+        {
+            // Arrange
+            var restaurant = new Restaurant
+            {
+                Name = "Gourmet Pizza",
+                QrToken = "pizza_common_token"
+            };
+            var table = new RestaurantTable
+            {
+                TableNumber = "P-101",
+                QrToken = "pizza_table_101_token",
+                IsActive = true,
+                RestaurantId = restaurant.Id
+            };
+            var settings = new RestaurantSettings
+            {
+                RestaurantId = restaurant.Id,
+                OrderingEnabled = true
+            };
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantTables.AddAsync(table);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _tableService.ResolveQrTokenAsync("pizza_table_101_token");
+
+            // Assert
+            result.Should().NotBeNull();
+            result.RestaurantName.Should().Be("Gourmet Pizza");
+            result.TableNumber.Should().Be("P-101");
+            result.IsOrderingEnabled.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task ResolveQrToken_ShouldThrowException_WhenQrTokenIsInvalid()
+        {
+            // Act & Assert
+            Func<Task> action = () => _tableService.ResolveQrTokenAsync("non_existent_qr");
+            await action.Should().ThrowAsync<KeyNotFoundException>();
+        }
+
+        [Fact]
+        public async Task GetPublicMenuAsync_ShouldReturnActiveMenu_WhenCommonQrIsValid()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Sushi Master", QrToken = "sushi_qr" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true, Currency = "USD" };
+            var category = new MenuCategory { Name = "Appetizers", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Edamame", Price = 5.99m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _menuService.GetPublicMenuAsync("sushi_qr");
+
+            // Assert
+            result.Should().NotBeNull();
+            result.RestaurantName.Should().Be("Sushi Master");
+            result.TableNumber.Should().BeNull();
+            result.Currency.Should().Be("USD");
+            result.Categories.Should().HaveCount(1);
+            result.Categories.First().Items.Should().HaveCount(1);
+            result.Categories.First().Items.First().Name.Should().Be("Edamame");
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldCreateGuestOrderWithoutTable_WhenCommonQrIsProvided()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Taco House", QrToken = "taco_qr" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Main", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Beef Taco", Price = 3.50m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "taco_qr",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 2) }
+            );
+
+            // Act
+            var result = await _orderService.CreatePublicOrderAsync(request);
+
+            // Assert
+            result.Should().NotBeNull();
+            result.RestaurantName.Should().Be("Taco House");
+            result.TableNumber.Should().BeNull();
+            result.Status.Should().Be("PENDINGPAYMENT");
+            result.Subtotal.Should().Be(7.00m);
+            result.Total.Should().Be(7.00m);
+
+            var dbOrder = await _dbContext.Orders.IgnoreQueryFilters().FirstAsync(o => o.PublicOrderToken == result.PublicOrderToken);
+            dbOrder.RestaurantTableId.Should().BeNull();
+            dbOrder.Channel.Should().Be(OrderChannel.SelfService);
+            dbOrder.FulfillmentType.Should().Be(FulfillmentType.Pickup);
+            dbOrder.PaymentStatus.Should().Be(PaymentStatus.Pending); // Operational flow waiting for checkout
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldValidateBackendPricingAndModifiers_WhenModifiersAreSelected()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Pizza Place", QrToken = "pizza_qr" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true, TaxEnabled = true, TaxRate = 10m };
+            var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+            
+            var modifier1 = new MenuItemModifier { Name = "Extra Cheese", Price = 2.50m, IsActive = true, MenuItemId = item.Id, RestaurantId = restaurant.Id };
+            var modifier2 = new MenuItemModifier { Name = "Mushrooms", Price = 1.50m, IsActive = true, MenuItemId = item.Id, RestaurantId = restaurant.Id };
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.MenuItemModifiers.AddRangeAsync(modifier1, modifier2);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "pizza_qr",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 1, new[] { modifier1.Id, modifier2.Id }) }
+            );
+
+            // Act
+            var result = await _orderService.CreatePublicOrderAsync(request);
+
+            // Assert
+            // Base price: 12.00 + Modifiers: 2.50 + 1.50 = 16.00 unit price
+            // Tax: 10% of 16 = 1.60
+            // Total: 17.60
+            result.Subtotal.Should().Be(16.00m);
+            result.Tax.Should().Be(1.60m);
+            result.Total.Should().Be(17.60m);
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldPreventDuplicateCheckouts_WhenUsingIdempotencyToken()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Noodle Shop", QrToken = "noodle_qr" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Noodles", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Ramen", Price = 9.99m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var token = "idempotency_test_token_123";
+            var request = new CreatePublicOrderRequest(
+                QrToken: "noodle_qr",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 1) },
+                IdempotencyToken: token
+            );
+
+            // Act
+            var firstCall = await _orderService.CreatePublicOrderAsync(request);
+            var secondCall = await _orderService.CreatePublicOrderAsync(request);
+
+            // Assert
+            firstCall.Should().NotBeNull();
+            secondCall.Should().NotBeNull();
+            firstCall.PublicOrderToken.Should().Be(secondCall.PublicOrderToken); // Must return the exact same order
+
+            var count = await _dbContext.Orders.IgnoreQueryFilters().CountAsync(o => o.IdempotencyToken == token);
+            count.Should().Be(1); // Only 1 order created in DB
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldEnforceTenantIsolation_WhenOrderingCrossTenantItem()
+        {
+            // Arrange
+            var tenantA = new Restaurant { Name = "Restaurant A", QrToken = "qr_a" };
+            var settingsA = new RestaurantSettings { RestaurantId = tenantA.Id, OrderingEnabled = true };
+            var catA = new MenuCategory { Name = "Menu A", IsActive = true, RestaurantId = tenantA.Id };
+            var itemA = new MenuItem { Name = "Item A", Price = 5m, IsActive = true, IsAvailable = true, MenuCategoryId = catA.Id, RestaurantId = tenantA.Id };
+
+            var tenantB = new Restaurant { Name = "Restaurant B", QrToken = "qr_b" };
+            var settingsB = new RestaurantSettings { RestaurantId = tenantB.Id, OrderingEnabled = true };
+            var catB = new MenuCategory { Name = "Menu B", IsActive = true, RestaurantId = tenantB.Id };
+            var itemB = new MenuItem { Name = "Item B", Price = 10m, IsActive = true, IsAvailable = true, MenuCategoryId = catB.Id, RestaurantId = tenantB.Id };
+
+            await _dbContext.Restaurants.AddRangeAsync(tenantA, tenantB);
+            await _dbContext.RestaurantSettings.AddRangeAsync(settingsA, settingsB);
+            await _dbContext.MenuCategories.AddRangeAsync(catA, catB);
+            await _dbContext.MenuItems.AddRangeAsync(itemA, itemB);
+            await _dbContext.SaveChangesAsync();
+
+            // Attempt to order Item B (Tenant B) using QR A (Tenant A) -> must be rejected
+            var request = new CreatePublicOrderRequest(
+                QrToken: "qr_a",
+                Items: new[] { new CreateOrderItemRequest(itemB.Id, 1) }
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage("One or more selected menu items are invalid or belong to a different restaurant.");
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldThrowException_WhenMenuItemIsUnavailable()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Dessert Bar", QrToken = "dessert_qr" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Main", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Souffle", Price = 8.00m, IsActive = true, IsAvailable = false, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "dessert_qr",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 1) }
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage("Menu item 'Souffle' is currently unavailable.");
+        }
+
+        public void Dispose()
+        {
+            _dbContext.Dispose();
+        }
+    }
+}

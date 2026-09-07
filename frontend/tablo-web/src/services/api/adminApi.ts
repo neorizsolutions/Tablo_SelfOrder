@@ -1,0 +1,310 @@
+import { apiClient } from './client';
+import type { ApiResponse } from '../../types/api';
+
+// ── Reports types ──────────────────────────────────────────────────────────
+export interface PopularItem {
+  itemName: string;
+  quantity: number;
+  totalSales: number;
+}
+
+export interface PaymentSummary {
+  gateway: string;
+  totalAmount: number;
+  count: number;
+}
+
+export interface DailySale {
+  date: string;
+  sales: number;
+  ordersCount: number;
+}
+
+export interface ReportsSummary {
+  totalRevenue: number;
+  totalOrders: number;
+  completedOrders: number;
+  pendingOrders: number;
+  popularItems: PopularItem[];
+  paymentSummary: PaymentSummary[];
+  dailySales: DailySale[];
+}
+
+// ── Menu types ─────────────────────────────────────────────────────────────
+export interface MenuCategory {
+  id: string;
+  name: string;
+  description: string | null;
+  displayOrder: number;
+}
+
+export interface MenuModifier {
+  id: string;
+  menuItemId: string;
+  name: string;
+  price: number;
+  isActive: boolean;
+}
+
+export interface MenuItem {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  price: number;
+  image: string | null;
+  isAvailable: boolean;
+  displayOrder: number;
+  modifiers: MenuModifier[];
+}
+
+// ── Order types ────────────────────────────────────────────────────────────
+export interface OrderItem {
+  id: string;
+  menuItemId: string;
+  itemName: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface OrderResponse {
+  id: string;
+  orderNumber: string;
+  status: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  serviceCharge: number;
+  total: number;
+  restaurantId: string;
+  restaurantTableId: string | null;
+  channel: string;
+  fulfillmentType: string;
+  paymentStatus: string;
+  items: OrderItem[];
+  createdAtUtc: string;
+  publicOrderToken: string;
+  customerName?: string;
+  customerPhone?: string;
+  billProcessed: boolean;
+  billProcessedAtUtc?: string;
+}
+
+export interface PlatformDashboardSummary {
+  totalRestaurants: number;
+  activeRestaurants: number;
+  disabledRestaurants: number;
+  todayOrders: number;
+  todayPaidOrders: number;
+  todayRevenue: number;
+  totalOrders: number;
+  totalRevenue: number;
+  recentRestaurants: { id: string; name: string; ownerUsername: string; createdAtUtc: string; isActive: boolean; }[];
+  recentOrders: { id: string; orderNumber: string; restaurantName: string; total: number; status: string; paymentStatus: string; createdAtUtc: string; }[];
+}
+
+export interface PlatformOrderResponse extends OrderResponse {
+  restaurantName: string;
+}
+
+// ── Restaurant Settings types ────────────────────────────────────────────────
+export interface RestaurantSettings {
+  id: string;
+  restaurantId: string;
+  currency: string;
+  timezone: string;
+  orderingEnabled: boolean;
+  taxEnabled: boolean;
+  taxRate: number;
+  serviceChargeEnabled: boolean;
+  serviceChargeRate: number;
+  /** True if Razorpay API key + secret are configured. Actual credentials are never returned. */
+  paymentConfigured: boolean;
+  /** The payment provider name (e.g. 'Razorpay'), if configured. */
+  paymentProvider: string | null;
+}
+
+// ── Restaurant Profile types ──────────────────────────────────────────────────
+export interface RestaurantProfile {
+  id: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  logo: string | null;
+}
+
+// ── Admin API Client Wrapper ────────────────────────────────────────────────
+export const adminApi = {
+  // ── Reports ──────────────────────────────────────────────────────────────
+  async getReportsSummary(startDate: string, endDate: string): Promise<ApiResponse<ReportsSummary>> {
+    return apiClient<ReportsSummary>(`/reports/summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`);
+  },
+
+  // ── Orders ───────────────────────────────────────────────────────────────
+  async getOrders(): Promise<ApiResponse<OrderResponse[]>> {
+    return apiClient<OrderResponse[]>('/orders');
+  },
+
+  async getOrderById(id: string): Promise<ApiResponse<OrderResponse>> {
+    return apiClient<OrderResponse>(`/orders/${encodeURIComponent(id)}`);
+  },
+
+  async acceptOrder(id: string): Promise<ApiResponse<OrderResponse>> {
+    return apiClient<OrderResponse>(`/orders/${encodeURIComponent(id)}/accept`, {
+      method: 'POST',
+    });
+  },
+
+  async serveOrder(id: string): Promise<ApiResponse<OrderResponse>> {
+    return apiClient<OrderResponse>(`/orders/${encodeURIComponent(id)}/serve`, {
+      method: 'POST',
+    });
+  },
+
+  async cancelOrder(id: string): Promise<ApiResponse<OrderResponse>> {
+    return apiClient<OrderResponse>(`/orders/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+    });
+  },
+
+  // ── Categories ───────────────────────────────────────────────────────────
+  async getCategories(): Promise<ApiResponse<MenuCategory[]>> {
+    return apiClient<MenuCategory[]>('/menu/categories');
+  },
+
+  async createCategory(payload: { name: string; description?: string; displayOrder?: number }): Promise<ApiResponse<MenuCategory>> {
+    return apiClient<MenuCategory>('/menu/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateCategory(id: string, payload: { name: string; description?: string; displayOrder?: number }): Promise<ApiResponse<MenuCategory>> {
+    return apiClient<MenuCategory>(`/menu/categories/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteCategory(id: string): Promise<ApiResponse<void>> {
+    return apiClient<void>(`/menu/categories/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // ── Menu Items ───────────────────────────────────────────────────────────
+  async getItems(): Promise<ApiResponse<MenuItem[]>> {
+    return apiClient<MenuItem[]>('/menu/items');
+  },
+
+  async createItem(payload: {
+    categoryId: string;
+    name: string;
+    description?: string;
+    price: number;
+    image?: string;
+    isAvailable?: boolean;
+    displayOrder?: number;
+  }): Promise<ApiResponse<MenuItem>> {
+    return apiClient<MenuItem>('/menu/items', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateItem(id: string, payload: {
+    categoryId: string;
+    name: string;
+    description?: string;
+    price: number;
+    image?: string;
+    isAvailable?: boolean;
+    displayOrder?: number;
+  }): Promise<ApiResponse<MenuItem>> {
+    return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteItem(id: string): Promise<ApiResponse<void>> {
+    return apiClient<void>(`/menu/items/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async setItemAvailability(id: string, isAvailable: boolean): Promise<ApiResponse<MenuItem>> {
+    return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}/availability`, {
+      method: 'POST',
+      body: JSON.stringify({ isAvailable }),
+    });
+  },
+
+  // ── Menu Modifiers ───────────────────────────────────────────────────────
+  async addModifier(menuItemId: string, payload: { name: string; price: number; isActive?: boolean }): Promise<ApiResponse<MenuModifier>> {
+    return apiClient<MenuModifier>(`/menu/items/${encodeURIComponent(menuItemId)}/modifiers`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateModifier(menuItemId: string, modifierId: string, payload: { name: string; price: number; isActive: boolean }): Promise<ApiResponse<MenuModifier>> {
+    return apiClient<MenuModifier>(`/menu/items/${encodeURIComponent(menuItemId)}/modifiers/${encodeURIComponent(modifierId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteModifier(menuItemId: string, modifierId: string): Promise<ApiResponse<void>> {
+    return apiClient<void>(`/menu/items/${encodeURIComponent(menuItemId)}/modifiers/${encodeURIComponent(modifierId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // ── Settings ─────────────────────────────────────────────────────────────
+  async getSettings(): Promise<ApiResponse<RestaurantSettings>> {
+    return apiClient<RestaurantSettings>('/settings');
+  },
+
+  async updateSettings(payload: {
+    currency: string;
+    timezone: string;
+    orderingEnabled: boolean;
+    taxEnabled: boolean;
+    taxRate: number;
+    serviceChargeEnabled: boolean;
+    serviceChargeRate: number;
+    // Payment credentials — optional, write-only. Leave undefined/empty to preserve existing.
+    paymentProvider?: string;
+    paymentApiKey?: string;
+    paymentApiSecret?: string;
+    paymentWebhookSecret?: string;
+  }): Promise<ApiResponse<RestaurantSettings>> {
+    return apiClient<RestaurantSettings>('/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // ── Restaurant Profile ───────────────────────────────────────────────────
+  async getProfile(): Promise<ApiResponse<RestaurantProfile>> {
+    return apiClient<RestaurantProfile>('/restaurants/me');
+  },
+
+  async updateProfile(payload: { name: string; address?: string; phone?: string; logo?: string }): Promise<ApiResponse<RestaurantProfile>> {
+    return apiClient<RestaurantProfile>('/restaurants/me', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // ── Platform Admin ───────────────────────────────────────────────────────
+  async getPlatformDashboardSummary(): Promise<ApiResponse<PlatformDashboardSummary>> {
+    return apiClient<PlatformDashboardSummary>('/platformadmin/dashboard');
+  },
+
+  async getPlatformOrders(): Promise<ApiResponse<PlatformOrderResponse[]>> {
+    return apiClient<PlatformOrderResponse[]>('/platformadmin/orders');
+  },
+};

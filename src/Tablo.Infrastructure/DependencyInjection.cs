@@ -1,0 +1,55 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Tablo.Application.Common.Interfaces;
+using Tablo.Application.Common.Settings;
+using Tablo.Application.Payments;
+using Tablo.Infrastructure.Persistence;
+using Tablo.Infrastructure.Security;
+using Tablo.Infrastructure.Services;
+using Tablo.Infrastructure.Services.Payments;
+
+namespace Tablo.Infrastructure
+{
+    public static class DependencyInjection
+    {
+        public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
+        {
+            var connectionString = configuration.GetConnectionString("DefaultConnection");
+
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseNpgsql(connectionString,
+                    builder => builder.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName)));
+
+            services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
+            services.AddScoped<ApplicationDbContextInitializer>();
+            services.AddTransient<IDateTime, DateTimeService>();
+
+            // Register security and context services
+            services.AddScoped<IPasswordHasher, PasswordHasher>();
+            services.AddScoped<ICurrentTenant, CurrentTenant>();
+            services.AddScoped<ICurrentUser, CurrentUser>();
+            services.AddTransient<IJwtTokenGenerator, JwtTokenGenerator>();
+
+            // Add Data Protection and Encryption
+            services.AddDataProtection();
+            services.AddScoped<IEncryptionService, DataProtectionEncryptionService>();
+
+            // Register Payment Providers
+            services.AddScoped<IPaymentProvider, StripePaymentProvider>();
+            services.AddScoped<IPaymentProvider, RazorpayPaymentProvider>();
+            services.AddScoped<IPaymentProviderFactory, PaymentProviderFactory>();
+
+            // Register PDF Service
+            services.AddScoped<IReceiptService, PdfReceiptService>();
+
+            // Register dynamic permission authorization policies
+            services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+            services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
+            return services;
+        }
+    }
+}

@@ -1,0 +1,528 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Tablo.Application.Common.Interfaces;
+using Tablo.Application.Orders;
+using Tablo.Domain.Entities;
+using Tablo.Domain.Enums;
+using Tablo.Domain.Exceptions;
+
+namespace Tablo.Application.Services
+{
+    public class OrderService : IOrderService
+    {
+        private readonly IApplicationDbContext _context;
+        private readonly ICurrentTenant _currentTenant;
+
+        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant)
+        {
+            _context = context;
+            _currentTenant = currentTenant;
+        }
+
+        private Guid GetRequiredTenantId()
+        {
+            if (!_currentTenant.Id.HasValue)
+            {
+                throw new DomainException("Tenant context is required.");
+            }
+            return _currentTenant.Id.Value;
+        }
+
+        private async Task<Order> CreateOrderInternalAsync(
+            Guid tenantId,
+            Guid? tableId,
+            IEnumerable<CreateOrderItemRequest> items,
+            string? idempotencyToken,
+            string? customerName,
+            string? customerPhone,
+            CancellationToken cancellationToken)
+        {
+            // Fetch Restaurant settings for taxes & charges
+            var settings = await _context.RestaurantSettings
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.RestaurantId == tenantId, cancellationToken);
+
+            var settingsRestaurant = await _context.Restaurants
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(r => r.Id == tenantId, cancellationToken);
+            var restaurantName = settingsRestaurant?.Name ?? "Restaurant";
+
+            // 1. Idempotency Check
+            if (!string.IsNullOrWhiteSpace(idempotencyToken))
+            {
+                var existingOrder = await _context.Orders
+                    .Include(o => o.Items)
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(o => o.RestaurantId == tenantId && o.IdempotencyToken == idempotencyToken, cancellationToken);
+
+                if (existingOrder != null)
+                {
+                    return existingOrder;
+                }
+            }
+
+            // 2. Validate Table
+            if (tableId.HasValue)
+            {
+                var table = await _context.RestaurantTables
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(t => t.Id == tableId.Value && t.RestaurantId == tenantId, cancellationToken);
+
+                if (table == null)
+                {
+                    throw new DomainException("Invalid table selection. The table must belong to the same restaurant.");
+                }
+
+                if (!table.IsActive)
+                {
+                    throw new DomainException("The selected table is inactive.");
+                }
+            }
+
+            // 3. Normalize and check empty order
+            if (items == null || !items.Any())
+            {
+                throw new DomainException("Order must contain at least one item.");
+            }
+
+            var normalizedItems = items
+                .Select(i => new {
+                    i.MenuItemId,
+                    i.Quantity,
+                    ModifierIds = i.ModifierIds != null ? i.ModifierIds.OrderBy(id => id).ToList() : new List<Guid>()
+                })
+                .GroupBy(i => new { i.MenuItemId, ModifierKey = string.Join(",", i.ModifierIds) })
+                .Select(g => new {
+                    g.Key.MenuItemId,
+                    Quantity = g.Sum(x => x.Quantity),
+                    ModifierIds = g.First().ModifierIds
+                })
+                .ToList();
+
+            // 4. Validate Menu Items and load prices/names authoritatively
+            var menuItemIds = normalizedItems.Select(ni => ni.MenuItemId).ToList();
+            var menuItems = await _context.MenuItems
+                .Include(mi => mi.Category)
+                .IgnoreQueryFilters()
+                .Where(mi => menuItemIds.Contains(mi.Id) && mi.RestaurantId == tenantId)
+                .ToListAsync(cancellationToken);
+
+            // Reject order if any requested item does not exist in this tenant's menu
+            if (menuItems.Count < menuItemIds.Distinct().Count())
+            {
+                throw new DomainException("One or more selected menu items are invalid or belong to a different restaurant.");
+            }
+
+            // Validate active & available status on all items
+            foreach (var menuItem in menuItems)
+            {
+                if (!menuItem.IsActive)
+                {
+                    throw new DomainException($"Menu item '{menuItem.Name}' is inactive.");
+                }
+                if (!menuItem.IsAvailable)
+                {
+                    throw new DomainException($"Menu item '{menuItem.Name}' is currently unavailable.");
+                }
+                if (menuItem.Category == null || !menuItem.Category.IsActive)
+                {
+                    throw new DomainException($"Menu item '{menuItem.Name}' belongs to an inactive or invalid category.");
+                }
+            }
+
+            decimal subtotal = 0.00m;
+            var orderItems = new List<OrderItem>();
+
+            foreach (var normalizedItem in normalizedItems)
+            {
+                var menuItem = menuItems.First(mi => mi.Id == normalizedItem.MenuItemId);
+                decimal basePrice = menuItem.Price;
+                decimal modifiersTotal = 0.00m;
+
+                var selectedModifiersList = new List<MenuItemModifier>();
+
+                if (normalizedItem.ModifierIds.Any())
+                {
+                    var modifiers = await _context.MenuItemModifiers
+                        .IgnoreQueryFilters()
+                        .Where(m => m.MenuItemId == menuItem.Id && normalizedItem.ModifierIds.Contains(m.Id) && m.IsActive)
+                        .ToListAsync(cancellationToken);
+
+                    if (modifiers.Count < normalizedItem.ModifierIds.Count)
+                    {
+                        throw new DomainException($"One or more selected customizations for item '{menuItem.Name}' are invalid or inactive.");
+                    }
+
+                    selectedModifiersList.AddRange(modifiers);
+                    modifiersTotal = selectedModifiersList.Sum(m => m.Price);
+                }
+
+                decimal unitPriceSnapshot = basePrice + modifiersTotal;
+                decimal lineTotal = unitPriceSnapshot * normalizedItem.Quantity;
+
+                subtotal += lineTotal;
+
+                var selectedModifiersJson = selectedModifiersList.Count > 0 
+                    ? JsonSerializer.Serialize(selectedModifiersList.Select(m => new { m.Name, m.Price })) 
+                    : null;
+
+                orderItems.Add(new OrderItem
+                {
+                    MenuItemId = menuItem.Id,
+                    ItemName = menuItem.Name,
+                    UnitPrice = unitPriceSnapshot,
+                    Quantity = normalizedItem.Quantity,
+                    LineTotal = lineTotal,
+                    SelectedModifiersJson = selectedModifiersJson,
+                    RestaurantId = tenantId
+                });
+            }
+
+            // 5. Calculate taxes and service charges
+            decimal taxRate = settings?.TaxEnabled == true ? settings.TaxRate : 0.00m;
+            decimal tax = subtotal * (taxRate / 100.00m);
+
+            decimal serviceChargeRate = settings?.ServiceChargeEnabled == true ? settings.ServiceChargeRate : 0.00m;
+            decimal serviceCharge = subtotal * (serviceChargeRate / 100.00m);
+
+            decimal total = subtotal + tax + serviceCharge;
+
+            // Rounding Policy: Persisted values are rounded to 2 decimal places using MidpointRounding.AwayFromZero to match currency precision.
+            subtotal = Math.Round(subtotal, 2, MidpointRounding.AwayFromZero);
+            tax = Math.Round(tax, 2, MidpointRounding.AwayFromZero);
+            serviceCharge = Math.Round(serviceCharge, 2, MidpointRounding.AwayFromZero);
+            total = Math.Round(total, 2, MidpointRounding.AwayFromZero);
+
+            // 6. Generate order sequential number ORD-XXXX
+            var orderCount = await _context.Orders
+                .IgnoreQueryFilters()
+                .CountAsync(o => o.RestaurantId == tenantId, cancellationToken);
+            var orderNumber = $"ORD-{1001 + orderCount}";
+
+            var order = new Order
+            {
+                OrderNumber = orderNumber,
+                PublicOrderToken = Guid.NewGuid().ToString("N"),
+                Status = OrderStatus.PendingPayment,
+                Subtotal = subtotal,
+                Discount = 0.00m,
+                Tax = tax,
+                ServiceCharge = serviceCharge,
+                Total = total,
+                RestaurantId = tenantId,
+                RestaurantTableId = tableId,
+                Channel = tableId.HasValue ? OrderChannel.DineIn : OrderChannel.SelfService,
+                FulfillmentType = tableId.HasValue ? FulfillmentType.DineIn : FulfillmentType.Pickup,
+                PaymentStatus = PaymentStatus.Pending,
+                IdempotencyToken = idempotencyToken,
+                CustomerName = customerName,
+                CustomerPhone = customerPhone,
+                Items = orderItems
+            };
+
+            try
+            {
+                await _context.Orders.AddAsync(order, cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException) when (!string.IsNullOrWhiteSpace(idempotencyToken))
+            {
+                if (_context is DbContext dbContext)
+                {
+                    dbContext.Entry(order).State = EntityState.Detached;
+                }
+
+                var existingOrder = await _context.Orders
+                    .Include(o => o.Items)
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(o => o.RestaurantId == tenantId && o.IdempotencyToken == idempotencyToken, cancellationToken);
+
+                if (existingOrder != null)
+                {
+                    return existingOrder;
+                }
+                throw;
+            }
+
+            return order;
+        }
+
+        public async Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var order = await CreateOrderInternalAsync(tenantId, request.TableId, request.Items, null, null, null, cancellationToken);
+            return MapToResponse(order);
+        }
+
+        public async Task<PublicOrderResponse> CreatePublicOrderAsync(CreatePublicOrderRequest request, CancellationToken cancellationToken = default)
+        {
+            // 1. Try to resolve as a Restaurant Common QR
+            var restaurant = await _context.Restaurants
+                .Include(r => r.Settings)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(r => r.QrToken == request.QrToken, cancellationToken);
+
+            Guid restaurantId;
+            Guid? tableId = null;
+            string restaurantName;
+            string? tableNumber = null;
+            bool orderingEnabled = false;
+
+            if (restaurant != null)
+            {
+                if (!restaurant.IsActive)
+                {
+                    throw new DomainException("This restaurant is currently not accepting online orders.");
+                }
+                
+                restaurantId = restaurant.Id;
+                restaurantName = restaurant.Name;
+                orderingEnabled = restaurant.Settings?.OrderingEnabled == true;
+            }
+            else
+            {
+                // 2. Try to resolve as a Table QR
+                var table = await _context.RestaurantTables
+                    .Include(t => t.Restaurant)
+                    .ThenInclude(r => r.Settings)
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(t => t.QrToken == request.QrToken, cancellationToken);
+
+                if (table == null)
+                {
+                    throw new KeyNotFoundException("Invalid or expired QR code.");
+                }
+
+                if (!table.Restaurant.IsActive)
+                {
+                    throw new DomainException("This restaurant is currently not accepting online orders.");
+                }
+
+                if (!table.IsActive)
+                {
+                    throw new DomainException("This table is currently unavailable for ordering.");
+                }
+
+                restaurantId = table.RestaurantId;
+                tableId = table.Id;
+                restaurantName = table.Restaurant.Name;
+                tableNumber = table.TableNumber;
+                orderingEnabled = table.Restaurant.Settings?.OrderingEnabled == true;
+            }
+
+            if (!orderingEnabled)
+            {
+                throw new DomainException("Online ordering is currently unavailable.");
+            }
+
+            var order = await CreateOrderInternalAsync(restaurantId, tableId, request.Items, request.IdempotencyToken, request.CustomerName, request.CustomerPhone, cancellationToken);
+ 
+            return MapPublicResponse(order, restaurantName, tableNumber);
+        }
+
+        public async Task<PublicOrderResponse> GetPublicOrderAsync(string publicOrderToken, CancellationToken cancellationToken = default)
+        {
+            var order = await _context.Orders
+                .Include(o => o.Items)
+                .Include(o => o.Table)
+                .Include(o => o.Restaurant)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            return MapPublicResponse(order, order.Restaurant.Name, order.Table?.TableNumber);
+        }
+
+        public async Task<Guid> GetOrderIdByPublicTokenAsync(string publicOrderToken, CancellationToken cancellationToken = default)
+        {
+            var order = await _context.Orders
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            return order.Id;
+        }
+
+        private PublicOrderResponse MapPublicResponse(Order order, string restaurantName, string? tableNumber)
+        {
+            return new PublicOrderResponse(
+                order.OrderNumber,
+                restaurantName,
+                tableNumber,
+                order.Status.ToString().ToUpper(),
+                order.Subtotal,
+                order.Discount,
+                order.Tax,
+                order.ServiceCharge,
+                order.Total,
+                order.Items.Select(i => new PublicOrderItemResponse(i.ItemName, i.UnitPrice, i.Quantity, i.LineTotal)),
+                order.CreatedUtc,
+                order.PublicOrderToken,
+                order.CustomerName,
+                order.CustomerPhone,
+                OrderId: order.Id
+            );
+        }
+
+        public async Task<IEnumerable<OrderResponse>> GetOrdersAsync(CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var orders = await _context.Orders
+                .Include(o => o.Items)
+                .Where(o => o.RestaurantId == tenantId)
+                .OrderByDescending(o => o.CreatedUtc)
+                .ToListAsync(cancellationToken);
+
+            return orders.Select(MapToResponse);
+        }
+
+        public async Task<OrderResponse> GetOrderByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var order = await _context.Orders
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.Id == id && o.RestaurantId == tenantId, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            return MapToResponse(order);
+        }
+
+        public async Task<OrderResponse> GetOrderByPublicTokenForScannerAsync(string publicOrderToken, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            
+            var order = await _context.Orders
+                .Include(o => o.Items)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            if (order.RestaurantId != tenantId)
+            {
+                throw new UnauthorizedAccessException("This barcode belongs to a different restaurant.");
+            }
+
+            if (order.Status != OrderStatus.Paid)
+            {
+                throw new DomainException($"Order cannot be treated as paid. Current status: {order.Status}");
+            }
+
+            return MapToResponse(order);
+        }
+        public async Task<OrderResponse> ProcessBillByPublicTokenAsync(string publicOrderToken, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            
+            var order = await _context.Orders
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            if (order.RestaurantId != tenantId)
+            {
+                throw new UnauthorizedAccessException("This barcode belongs to a different restaurant.");
+            }
+
+            if (order.Status != OrderStatus.Paid)
+            {
+                throw new DomainException($"Order cannot be treated as paid. Current status: {order.Status}");
+            }
+
+            if (order.BillProcessed)
+            {
+                throw new ConflictException("Bill already processed.");
+            }
+
+            var rowsAffected = await _context.Orders
+                .IgnoreQueryFilters()
+                .Where(o => o.Id == order.Id && o.BillProcessed == false && o.Status == OrderStatus.Paid)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.BillProcessed, true)
+                    .SetProperty(x => x.BillProcessedAtUtc, DateTime.UtcNow)
+                    .SetProperty(x => x.LastModifiedUtc, DateTime.UtcNow), cancellationToken);
+
+            if (rowsAffected == 0)
+            {
+                throw new ConflictException("Bill already processed or order state changed.");
+            }
+            
+            // Re-fetch the updated order with items for the response, bypassing change tracker to see DB changes
+            var updatedOrder = await _context.Orders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.Id == order.Id, cancellationToken);
+
+            return MapToResponse(updatedOrder!);
+        }
+
+        public async Task<OrderResponse> CancelOrderAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var order = await _context.Orders
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.Id == id && o.RestaurantId == tenantId, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            order.Cancel();
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return MapToResponse(order);
+        }
+
+        private OrderResponse MapToResponse(Order order)
+        {
+            return new OrderResponse(
+                order.Id,
+                order.OrderNumber,
+                order.Status.ToString().ToUpper(),
+                order.Subtotal,
+                order.Discount,
+                order.Tax,
+                order.ServiceCharge,
+                order.Total,
+                order.RestaurantId,
+                order.RestaurantTableId,
+                order.Channel.ToString().ToUpper(),
+                order.FulfillmentType.ToString().ToUpper(),
+                order.PaymentStatus.ToString().ToUpper(),
+                order.Items.Select(i => new OrderItemResponse(i.Id, i.MenuItemId, i.ItemName, i.UnitPrice, i.Quantity, i.LineTotal, i.SelectedModifiersJson)),
+                order.CreatedUtc,
+                order.PublicOrderToken,
+                order.CustomerName,
+                order.CustomerPhone,
+                order.BillProcessed,
+                order.BillProcessedAtUtc
+            );
+        }
+    }
+}

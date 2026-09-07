@@ -1,0 +1,11 @@
+using System;
+
+namespace Tablo.Domain.Exceptions
+{
+    public class ConflictException : Exception
+    {
+        public ConflictException(string message) : base(message)
+        {
+        }
+    }
+}

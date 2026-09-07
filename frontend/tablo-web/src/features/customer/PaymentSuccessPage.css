@@ -1,0 +1,362 @@
+/* ── Payment Success Page ──────────────────────────────────────────────────── */
+
+:root {
+  --psp-bg: #0f0f14;
+  --psp-surface: #16181f;
+  --psp-border: rgba(255, 255, 255, 0.07);
+  --psp-success: #22c55e;
+  --psp-success-dim: rgba(34, 197, 94, 0.12);
+  --psp-amber: #f59e0b;
+  --psp-text: #e2e8f0;
+  --psp-muted: #64748b;
+  --psp-mono-bg: rgba(255, 255, 255, 0.04);
+}
+
+.psp-root {
+  min-height: 100dvh;
+  background: var(--psp-bg);
+  color: var(--psp-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ── Hero ──────────────────────────────────────────────────────────────────── */
+
+.psp-hero {
+  width: 100%;
+  background: linear-gradient(160deg, #0a2e1a 0%, #0f0f14 60%);
+  padding: 3rem 1.5rem 2.5rem;
+  text-align: center;
+  border-bottom: 1px solid var(--psp-border);
+}
+
+.psp-check-circle {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--psp-success-dim);
+  border: 2px solid var(--psp-success);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1.5rem;
+  animation: psp-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes psp-pop {
+  from { transform: scale(0.5); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+
+.psp-check {
+  font-size: 2.5rem;
+  color: var(--psp-success);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.psp-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #fff;
+  margin: 0 0 0.5rem;
+  letter-spacing: -0.02em;
+}
+
+.psp-subtitle {
+  font-size: 0.9rem;
+  color: var(--psp-muted);
+  margin: 0;
+}
+
+/* ── Body ──────────────────────────────────────────────────────────────────── */
+
+.psp-body {
+  width: 100%;
+  max-width: 480px;
+  padding: 1.5rem 1rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* ── Cards ─────────────────────────────────────────────────────────────────── */
+
+.psp-card {
+  background: var(--psp-surface);
+  border: 1px solid var(--psp-border);
+  border-radius: 16px;
+  padding: 1.25rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.psp-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.psp-section-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--psp-muted);
+  margin: 0 0 0.5rem;
+}
+
+.psp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.psp-label {
+  font-size: 0.8rem;
+  color: var(--psp-muted);
+  flex-shrink: 0;
+}
+
+.psp-value {
+  font-size: 0.875rem;
+  color: var(--psp-text);
+  text-align: right;
+  word-break: break-all;
+}
+
+.psp-restaurant {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.psp-mono {
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  color: var(--psp-amber);
+  background: var(--psp-mono-bg);
+  padding: 0.2em 0.5em;
+  border-radius: 6px;
+}
+
+.psp-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.25em 0.75em;
+  border-radius: 999px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.psp-badge-paid {
+  background: var(--psp-success-dim);
+  color: var(--psp-success);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.psp-divider {
+  height: 1px;
+  background: var(--psp-border);
+  margin: 0.25rem 0;
+}
+
+/* ── Items ─────────────────────────────────────────────────────────────────── */
+
+.psp-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.psp-item-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.psp-item-qty {
+  color: var(--psp-muted);
+  font-size: 0.8rem;
+  min-width: 2rem;
+}
+
+.psp-item-name {
+  color: var(--psp-text);
+}
+
+.psp-item-price {
+  color: var(--psp-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Totals ─────────────────────────────────────────────────────────────────── */
+
+.psp-totals-card {
+  gap: 0.6rem;
+}
+
+.psp-total-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--psp-text);
+}
+
+.psp-discount-row {
+  color: var(--psp-success);
+}
+
+.psp-grand-total {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #fff;
+  margin-top: 0.25rem;
+}
+
+/* ── Receipt Section ─────────────────────────────────────────────────────────── */
+
+.psp-receipt-section {
+  background: var(--psp-surface);
+  border: 1px solid var(--psp-border);
+  border-radius: 16px;
+  padding: 1.25rem;
+}
+
+.psp-receipt-buttons {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.psp-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: all 0.15s;
+  cursor: pointer;
+}
+
+.psp-btn-primary {
+  background: linear-gradient(135deg, var(--psp-amber), #d97706);
+  color: #0f0f14;
+}
+
+.psp-btn-primary:hover {
+  background: linear-gradient(135deg, #fbbf24, var(--psp-amber));
+  transform: translateY(-1px);
+}
+
+.psp-btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--psp-text);
+  border: 1px solid var(--psp-border);
+}
+
+.psp-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-1px);
+}
+
+.psp-receipt-note {
+  font-size: 0.75rem;
+  color: var(--psp-muted);
+  margin: 0.75rem 0 0;
+  text-align: center;
+}
+
+/* ── Footer ─────────────────────────────────────────────────────────────────── */
+
+.psp-footer-note {
+  text-align: center;
+  padding: 1rem 0;
+  color: var(--psp-muted);
+  font-size: 0.85rem;
+}
+
+.psp-footer-note p {
+  margin: 0.25rem 0;
+}
+
+.psp-token-note {
+  font-size: 0.75rem;
+}
+
+/* ── Loading / Error ──────────────────────────────────────────────────────── */
+
+.psp-loading {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: var(--psp-bg);
+  color: var(--psp-muted);
+}
+
+.psp-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(245, 158, 11, 0.2);
+  border-top-color: var(--psp-amber);
+  border-radius: 50%;
+  animation: psp-spin 0.8s linear infinite;
+}
+
+@keyframes psp-spin {
+  to { transform: rotate(360deg); }
+}
+
+.psp-error {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: var(--psp-bg);
+  color: var(--psp-text);
+  padding: 2rem;
+  text-align: center;
+}
+
+.psp-error-icon {
+  font-size: 3rem;
+}
+
+.psp-error h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.psp-error p {
+  color: var(--psp-muted);
+  margin: 0;
+}
+
+.psp-home-btn {
+  margin-top: 1rem;
+  padding: 0.75rem 2rem;
+  background: var(--psp-amber);
+  color: #0f0f14;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}

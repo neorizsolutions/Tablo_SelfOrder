@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Tablo.Application.Common.Interfaces;
+using Tablo.Application.Payments;
+using Tablo.Domain.Entities;
+using Tablo.Domain.Enums;
+using Tablo.Domain.Exceptions;
+
+namespace Tablo.Application.Services
+{
+    public class PaymentService : IPaymentService
+    {
+        private readonly IApplicationDbContext _context;
+        private readonly ICurrentTenant _currentTenant;
+        private readonly IPaymentProviderFactory _providerFactory;
+
+        public PaymentService(
+            IApplicationDbContext context, 
+            ICurrentTenant currentTenant,
+            IPaymentProviderFactory providerFactory)
+        {
+            _context = context;
+            _currentTenant = currentTenant;
+            _providerFactory = providerFactory;
+        }
+
+        private Guid GetRequiredTenantId()
+        {
+            if (!_currentTenant.Id.HasValue)
+            {
+                throw new DomainException("Tenant context is required.");
+            }
+            return _currentTenant.Id.Value;
+        }
+
+        public async Task<PaymentIntentResponse> CreatePaymentIntentAsync(Guid orderId, string gatewayName, CancellationToken cancellationToken = default)
+        {
+            var order = await _context.Orders
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            if (order.PaymentStatus == PaymentStatus.Paid)
+            {
+                throw new DomainException("Order is already paid.");
+            }
+
+            var settings = await _context.RestaurantSettings
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.RestaurantId == order.RestaurantId, cancellationToken);
+            
+            if (settings == null)
+            {
+                throw new DomainException("Restaurant settings not found.");
+            }
+
+            var provider = _providerFactory.GetProvider(gatewayName);
+            var response = await provider.CreatePaymentIntentAsync(order, settings, cancellationToken);
+
+            // Record the pending payment
+            var payment = new Payment
+            {
+                OrderId = order.Id,
+                TransactionId = response.TransactionId,
+                Gateway = provider.GatewayName,
+                Amount = order.Total,
+                Currency = settings.Currency,
+                Status = PaymentStatus.Pending,
+                RestaurantId = order.RestaurantId
+            };
+
+            await _context.Payments.AddAsync(payment, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return response;
+        }
+
+        public async Task ProcessWebhookAsync(
+            string gateway,
+            string rawPayload,
+            IDictionary<string, string> headers,
+            CancellationToken cancellationToken = default)
+        {
+            var provider = _providerFactory.GetProvider(gateway);
+
+            // Webhook parsing
+            var webhookEvent = await provider.ParseWebhookEventAsync(rawPayload);
+
+            if (string.IsNullOrWhiteSpace(webhookEvent.TransactionId) || webhookEvent.Status == "Ignored")
+            {
+                return; // Nothing to do
+            }
+
+            // Fetch payment (Ignore global tenant filter since webhooks are anonymous calls)
+            var payment = await _context.Payments
+                .Include(p => p.Order)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.TransactionId == webhookEvent.TransactionId || p.OrderId.ToString() == webhookEvent.TransactionId, cancellationToken);
+
+            if (payment == null)
+            {
+                throw new KeyNotFoundException($"Payment transaction or order '{webhookEvent.TransactionId}' not found.");
+            }
+
+            if (payment.Status != PaymentStatus.Pending)
+            {
+                // Already processed, exit to prevent duplicate handler updates (Idempotency)
+                return;
+            }
+
+            // Fetch tenant settings to obtain verification secret
+            var settings = await _context.RestaurantSettings
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.RestaurantId == payment.RestaurantId, cancellationToken);
+
+            // Crypographic Signature Verification
+            if (settings != null && !string.IsNullOrWhiteSpace(settings.PaymentWebhookSecret))
+            {
+                var isValid = await provider.ValidateWebhookSignatureAsync(rawPayload, headers, settings.PaymentWebhookSecret);
+                if (!isValid)
+                {
+                    throw new DomainException("Cryptographic webhook signature mismatch.");
+                }
+            }
+
+            payment.Status = webhookEvent.IsSuccess ? PaymentStatus.Paid : PaymentStatus.Failed;
+            payment.RawWebhookData = rawPayload.Length > 4000 ? rawPayload.Substring(0, 4000) : rawPayload;
+
+            if (webhookEvent.IsSuccess)
+            {
+                payment.Order.MarkPaid();
+            }
+            else
+            {
+                payment.Order.MarkPaymentFailed();
+                payment.FailureReason = webhookEvent.ErrorMessage ?? "Gateway reported transaction failure.";
+            }
+
+            payment.LastModifiedUtc = DateTime.UtcNow;
+            payment.Order.LastModifiedUtc = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task<VerifyPaymentResponse> VerifyPaymentAsync(VerifyPaymentRequest request, CancellationToken cancellationToken = default)
+        {
+            // Public endpoint — use IgnoreQueryFilters so orders are accessible without tenant session.
+            // Note: we avoid Include() together with IgnoreQueryFilters() due to EF InMemory behavior;
+            // we load related data via separate queries instead.
+            var order = await _context.Orders
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(o => o.Id == request.OrderId, cancellationToken);
+
+            if (order == null)
+            {
+                throw new KeyNotFoundException("Order not found.");
+            }
+
+            // IDEMPOTENCY: if already paid, load payment separately and return success
+            if (order.PaymentStatus == PaymentStatus.Paid)
+            {
+                var existingPayment = await _context.Payments
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(p => p.OrderId == request.OrderId && p.Status == PaymentStatus.Paid, cancellationToken);
+
+                var restaurantName = (await _context.Restaurants
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(r => r.Id == order.RestaurantId, cancellationToken))?.Name;
+
+                return new VerifyPaymentResponse(
+                    order.Id,
+                    order.OrderNumber,
+                    order.PublicOrderToken,
+                    order.Total,
+                    existingPayment?.Currency ?? "INR",
+                    existingPayment?.TransactionId ?? request.RazorpayPaymentId,
+                    IsVerified: true,
+                    RestaurantName: restaurantName
+                );
+            }
+
+            if (order.Status != Domain.Enums.OrderStatus.PendingPayment)
+            {
+                throw new DomainException($"Order cannot be verified in {order.Status} state. Only PendingPayment orders can be verified.");
+            }
+
+            // Load payment record matching the Razorpay Order ID (stored as TransactionId)
+            var payment = await _context.Payments
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.TransactionId == request.RazorpayOrderId && p.OrderId == request.OrderId, cancellationToken);
+
+            if (payment == null)
+            {
+                throw new KeyNotFoundException($"Payment record for Razorpay Order '{request.RazorpayOrderId}' not found.");
+            }
+
+            // Load restaurant settings to get the API secret (for signature verification)
+            var settings = await _context.RestaurantSettings
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.RestaurantId == order.RestaurantId, cancellationToken);
+
+            if (settings == null || string.IsNullOrWhiteSpace(settings.PaymentApiSecret))
+            {
+                throw new DomainException("Payment configuration is incomplete for this restaurant.");
+            }
+
+            // CRYPTOGRAPHIC SIGNATURE VERIFICATION
+            // Razorpay: HMAC-SHA256("{razorpayOrderId}|{razorpayPaymentId}", apiSecret) must match signature
+            var provider = _providerFactory.GetProvider("Razorpay");
+            var isValid = await provider.VerifyPaymentSignatureAsync(
+                request.RazorpayOrderId,
+                request.RazorpayPaymentId,
+                request.RazorpaySignature,
+                settings.PaymentApiSecret);
+
+            if (!isValid)
+            {
+                throw new DomainException("Payment signature verification failed. Payment could not be confirmed.");
+            }
+
+            // Mark order as Paid
+            order.MarkPaid();
+
+            // Update payment record
+            payment.Status = PaymentStatus.Paid;
+            payment.LastModifiedUtc = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            var finalRestaurantName = (await _context.Restaurants
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(r => r.Id == order.RestaurantId, cancellationToken))?.Name;
+
+            return new VerifyPaymentResponse(
+                order.Id,
+                order.OrderNumber,
+                order.PublicOrderToken,
+                order.Total,
+                payment.Currency,
+                request.RazorpayPaymentId,
+                IsVerified: true,
+                RestaurantName: finalRestaurantName
+            );
+        }
+    }
+}
