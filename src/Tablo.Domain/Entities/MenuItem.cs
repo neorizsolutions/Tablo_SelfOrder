@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Tablo.Domain.Common;
 
 namespace Tablo.Domain.Entities
@@ -12,6 +12,9 @@ namespace Tablo.Domain.Entities
         public bool IsAvailable { get; set; } = true;
         public bool IsActive { get; set; } = true;
         public int DisplayOrder { get; set; } = 0;
+        public bool StockTrackingEnabled { get; set; } = false;
+        public int? StockQuantity { get; set; }
+        public int? LowStockThreshold { get; set; }
 
         public Guid MenuCategoryId { get; set; }
         public MenuCategory Category { get; set; } = null!;

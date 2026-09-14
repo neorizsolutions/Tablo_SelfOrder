@@ -32,6 +32,9 @@ export interface PublicMenuItemResponse {
   image: string | null;
   isAvailable: boolean;
   displayOrder: number;
+  stockTrackingEnabled: boolean;
+  stockQuantity: number | null;
+  lowStockThreshold: number | null;
   modifiers?: { id: string; name: string; price: number }[];
 }
 

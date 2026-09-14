@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
@@ -84,6 +85,28 @@ namespace Tablo.Api.Controllers.v1
         {
             await _menuService.DeleteItemAsync(id);
             return Ok(ApiResponse<bool>.Success(true, "Menu item deleted/archived successfully."));
+        }
+
+        [HttpPost("{id:guid}/image")]
+        [RequirePermission("menu.update")]
+        public async Task<ActionResult<ApiResponse<MenuItemResponse>>> UploadImage(Guid id, IFormFile file)
+        {
+            if (file == null || file.Length == 0)
+            {
+                return BadRequest(ApiResponse<MenuItemResponse>.Failure("No file was uploaded."));
+            }
+
+            using var stream = file.OpenReadStream();
+            var response = await _menuService.UploadItemImageAsync(id, stream, file.FileName, file.ContentType);
+            return Ok(ApiResponse<MenuItemResponse>.Success(response, "Menu item image uploaded successfully."));
+        }
+
+        [HttpDelete("{id:guid}/image")]
+        [RequirePermission("menu.update")]
+        public async Task<ActionResult<ApiResponse<MenuItemResponse>>> DeleteImage(Guid id)
+        {
+            var response = await _menuService.RemoveItemImageAsync(id);
+            return Ok(ApiResponse<MenuItemResponse>.Success(response, "Menu item image removed successfully."));
         }
 
         [HttpPost("{id:guid}/modifiers")]

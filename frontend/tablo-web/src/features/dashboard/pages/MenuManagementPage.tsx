@@ -12,7 +12,9 @@ import {
   X,
   Sparkles,
   Edit,
-  ListPlus
+  ListPlus,
+  Image as ImageIcon,
+  Upload
 } from 'lucide-react';
 
 export const MenuManagementPage: React.FC = () => {
@@ -34,7 +36,17 @@ export const MenuManagementPage: React.FC = () => {
   const [itemPrice, setItemPrice] = useState('');
   const [itemCategoryId, setItemCategoryId] = useState('');
   const [itemOrder, setItemOrder] = useState('1');
+  const [itemImage, setItemImage] = useState<string | null>(null);
+  const [newItemImageFile, setNewItemImageFile] = useState<File | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const [stockTrackingEnabled, setStockTrackingEnabled] = useState(false);
+  const [stockQuantity, setStockQuantity] = useState('');
+  const [lowStockThreshold, setLowStockThreshold] = useState('');
+  // Preserve the item's active/available state on edit so updates don't reset them
+  const [editItemIsAvailable, setEditItemIsAvailable] = useState(true);
+  const [editItemIsActive, setEditItemIsActive] = useState(true);
 
   const [showModifiersModal, setShowModifiersModal] = useState(false);
   const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(null);
@@ -132,15 +144,30 @@ export const MenuManagementPage: React.FC = () => {
     setItemPrice('');
     setItemCategoryId('');
     setItemOrder('1');
+    setItemImage(null);
+    setNewItemImageFile(null);
+    setStockTrackingEnabled(false);
+    setStockQuantity('');
+    setLowStockThreshold('');
+    setEditItemIsAvailable(true);
+    setEditItemIsActive(true);
+    setUploadingImage(false);
   };
 
   const openEditItem = (item: MenuItem) => {
     setEditingItemId(item.id);
-    setItemCategoryId(item.categoryId);
+    setItemCategoryId(item.menuCategoryId);
     setItemName(item.name);
     setItemDesc(item.description || '');
     setItemPrice(item.price.toString());
     setItemOrder(item.displayOrder.toString());
+    setItemImage(item.image || null);
+    setStockTrackingEnabled(item.stockTrackingEnabled || false);
+    setStockQuantity(item.stockQuantity !== null ? item.stockQuantity.toString() : '');
+    setLowStockThreshold(item.lowStockThreshold !== null ? item.lowStockThreshold.toString() : '');
+    // Preserve existing availability/active state so edit doesn't reset them
+    setEditItemIsAvailable(item.isAvailable ?? true);
+    setEditItemIsActive(item.isActive ?? true);
     setShowItemModal(true);
   };
 
@@ -151,33 +178,66 @@ export const MenuManagementPage: React.FC = () => {
     try {
       if (editingItemId) {
         const res = await adminApi.updateItem(editingItemId, {
-          categoryId: itemCategoryId,
+          menuCategoryId: itemCategoryId,
           name: itemName.trim(),
           description: itemDesc.trim() || undefined,
           price: parseFloat(itemPrice) || 0,
-          isAvailable: true,
+          isAvailable: editItemIsAvailable,
+          isActive: editItemIsActive,
           displayOrder: parseInt(itemOrder) || 1,
+          stockTrackingEnabled,
+          stockQuantity: stockQuantity ? parseInt(stockQuantity) : null,
+          lowStockThreshold: lowStockThreshold ? parseInt(lowStockThreshold) : null,
         });
         if (res.succeeded && res.data) {
           setItems(prev => prev.map(i => i.id === editingItemId ? res.data! : i).sort((a, b) => a.displayOrder - b.displayOrder));
           closeItemModal();
         } else {
-          alert(res.message ?? 'Failed to update item.');
+          let errorMsg = res.message ?? 'Failed to update item.';
+          if (res.errors) {
+            errorMsg += '\n\n' + Object.entries(res.errors).map(([field, msgs]) => `${field}: ${msgs.join(', ')}`).join('\n');
+          }
+          alert(errorMsg);
         }
       } else {
         const res = await adminApi.createItem({
-          categoryId: itemCategoryId,
+          menuCategoryId: itemCategoryId,
           name: itemName.trim(),
           description: itemDesc.trim() || undefined,
           price: parseFloat(itemPrice) || 0,
           isAvailable: true,
           displayOrder: parseInt(itemOrder) || 1,
+          stockTrackingEnabled,
+          stockQuantity: stockQuantity ? parseInt(stockQuantity) : null,
+          lowStockThreshold: lowStockThreshold ? parseInt(lowStockThreshold) : null,
         });
         if (res.succeeded && res.data) {
-          setItems(prev => [...prev, res.data!].sort((a, b) => a.displayOrder - b.displayOrder));
+          const newItem = res.data;
+          setItems(prev => [...prev, newItem].sort((a, b) => a.displayOrder - b.displayOrder));
+          
+          if (newItemImageFile) {
+             try {
+                setUploadingImage(true);
+                const uploadRes = await adminApi.uploadItemImage(newItem.id, newItemImageFile);
+                if (uploadRes.succeeded && uploadRes.data) {
+                   setItems(prev => prev.map(i => i.id === newItem.id ? uploadRes.data! : i));
+                } else {
+                   alert(uploadRes.message ?? 'Item created, but failed to upload image.');
+                }
+             } catch (err) {
+                console.error(err);
+                alert('Item created, but error uploading image.');
+             } finally {
+                setUploadingImage(false);
+             }
+          }
           closeItemModal();
         } else {
-          alert(res.message ?? 'Failed to create item.');
+          let errorMsg = res.message ?? 'Failed to create item.';
+          if (res.errors) {
+            errorMsg += '\n\n' + Object.entries(res.errors).map(([field, msgs]) => `${field}: ${msgs.join(', ')}`).join('\n');
+          }
+          alert(errorMsg);
         }
       }
     } catch (err) {
@@ -185,6 +245,63 @@ export const MenuManagementPage: React.FC = () => {
       alert('Error saving item.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0 || !editingItemId) return;
+    const file = e.target.files[0];
+    
+    // Size validation
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Image size must be less than 5MB.");
+      return;
+    }
+    
+    // Type validation
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      alert("Unsupported image format. Use JPEG, PNG, or WebP.");
+      return;
+    }
+
+    setUploadingImage(true);
+    try {
+      const res = await adminApi.uploadItemImage(editingItemId, file);
+      if (res.succeeded && res.data) {
+        const updatedItem = res.data;
+        setItems(prev => prev.map(i => i.id === editingItemId ? updatedItem : i));
+        setItemImage(updatedItem.image || null);
+      } else {
+        alert(res.message ?? 'Failed to upload image.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error uploading image.');
+    } finally {
+      setUploadingImage(false);
+      // Reset input
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveImage = async () => {
+    if (!editingItemId || !window.confirm("Remove food image?")) return;
+    
+    setUploadingImage(true);
+    try {
+      const res = await adminApi.deleteItemImage(editingItemId);
+      if (res.succeeded && res.data) {
+        const updatedItem = res.data;
+        setItems(prev => prev.map(i => i.id === editingItemId ? updatedItem : i));
+        setItemImage(null);
+      } else {
+        alert(res.message ?? 'Failed to remove image.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error removing image.');
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -354,7 +471,7 @@ export const MenuManagementPage: React.FC = () => {
               </div>
 
               {categories.map(category => {
-                const catItems = items.filter(i => i.categoryId === category.id);
+                const catItems = items.filter(i => i.menuCategoryId === category.id);
                 return (
                   <div key={category.id} className="space-y-3">
                     <h4 className="text-xs font-black text-amber-500 uppercase tracking-wider block">{category.name}</h4>
@@ -365,19 +482,28 @@ export const MenuManagementPage: React.FC = () => {
                         {catItems.map(item => (
                           <div key={item.id} className="flex flex-col p-3.5 bg-slate-900/60 rounded-xl border border-slate-800 text-sm">
                             <div className="flex justify-between items-start">
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-slate-200">{item.name}</span>
-                                  {!item.isAvailable && (
-                                    <Badge variant="rose" size="sm">Out of Stock</Badge>
-                                  )}
-                                  {(item.modifiers?.length || 0) > 0 && (
-                                    <Badge variant="amber" size="sm">{item.modifiers.length} Modifiers</Badge>
+                              <div className="flex items-center gap-3">
+                                {item.image ? (
+                                  <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover bg-slate-800" />
+                                ) : (
+                                  <div className="w-12 h-12 rounded-lg bg-slate-800 flex items-center justify-center border border-slate-700">
+                                    <Utensils className="w-5 h-5 text-slate-600" />
+                                  </div>
+                                )}
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-semibold text-slate-200">{item.name}</span>
+                                    {!item.isAvailable && (
+                                      <Badge variant="rose" size="sm">Out of Stock</Badge>
+                                    )}
+                                    {(item.modifiers?.length || 0) > 0 && (
+                                      <Badge variant="amber" size="sm">{item.modifiers.length} Modifiers</Badge>
+                                    )}
+                                  </div>
+                                  {item.description && (
+                                    <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{item.description}</p>
                                   )}
                                 </div>
-                                {item.description && (
-                                  <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{item.description}</p>
-                                )}
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="font-bold text-slate-100 mr-2">₹{item.price.toFixed(2)}</span>
@@ -556,12 +682,136 @@ export const MenuManagementPage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                {/* Inventory & Stock Section */}
+                <div className="space-y-4 pt-2 border-t border-slate-800/50">
+                  <div className="flex items-center justify-between bg-slate-900/50 p-3 rounded-xl border border-slate-800/80">
+                    <div>
+                      <label className="text-xs font-bold text-slate-200">Track Stock / Inventory</label>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Automatically mark as sold out when stock runs out.</p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="sr-only peer"
+                        checked={stockTrackingEnabled}
+                        onChange={e => setStockTrackingEnabled(e.target.checked)}
+                      />
+                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                    </label>
+                  </div>
+
+                  {stockTrackingEnabled && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase font-bold text-slate-500">Current Stock Quantity</label>
+                        <input
+                          type="number"
+                          value={stockQuantity}
+                          onChange={e => setStockQuantity(e.target.value)}
+                          placeholder="e.g. 50"
+                          className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase font-bold text-slate-500">Low Stock Alert at</label>
+                        <input
+                          type="number"
+                          value={lowStockThreshold}
+                          onChange={e => setLowStockThreshold(e.target.value)}
+                          placeholder="e.g. 10"
+                          className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Image Section inside Edit Modal */}
+                {editingItemId && (
+                  <div className="space-y-2 pt-2 border-t border-slate-800/50">
+                    <label className="text-[10px] uppercase font-bold text-slate-500">Food Image</label>
+                    <div className="bg-slate-950/50 p-4 rounded-xl border border-slate-850 flex items-center justify-between">
+                      {itemImage ? (
+                        <div className="flex items-center gap-4">
+                          <img src={itemImage} alt="Preview" className="w-16 h-16 rounded-lg object-cover bg-slate-800 border border-slate-700" />
+                          <div className="flex flex-col gap-1">
+                            <label className={`cursor-pointer text-xs font-bold ${uploadingImage ? 'text-slate-500' : 'text-blue-400 hover:text-blue-300'}`}>
+                              {uploadingImage ? 'Uploading...' : 'Replace Image'}
+                              <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={handleUploadImage} disabled={uploadingImage} />
+                            </label>
+                            <button type="button" onClick={handleRemoveImage} disabled={uploadingImage} className="text-xs font-bold text-rose-500 hover:text-rose-400 text-left">
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-4">
+                          <div className="w-16 h-16 rounded-lg bg-slate-800 flex items-center justify-center border border-slate-700 border-dashed">
+                            <ImageIcon className="w-6 h-6 text-slate-600" />
+                          </div>
+                          <div>
+                            <label className={`cursor-pointer px-3 py-1.5 ${uploadingImage ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'} text-xs font-bold rounded-lg border border-slate-700 transition-colors inline-flex items-center gap-1.5`}>
+                              {uploadingImage ? 'Uploading...' : <><Upload className="w-3.5 h-3.5" /> Add Food Image</>}
+                              <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={handleUploadImage} disabled={uploadingImage} />
+                            </label>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {!editingItemId && (
+                  <div className="space-y-2 pt-2 border-t border-slate-800/50">
+                    <label className="text-[10px] uppercase font-bold text-slate-500">Food Image</label>
+                    <p className="text-[10px] text-slate-500 mb-2 leading-tight">Image will be uploaded automatically after the item is created.</p>
+                    <div className="bg-slate-950/50 p-4 rounded-xl border border-slate-850 flex items-center justify-between">
+                      {newItemImageFile ? (
+                        <div className="flex items-center gap-4">
+                          <img src={URL.createObjectURL(newItemImageFile)} alt="Preview" className="w-16 h-16 rounded-lg object-cover bg-slate-800 border border-slate-700" />
+                          <div className="flex flex-col gap-1">
+                            <label className="cursor-pointer text-xs font-bold text-blue-400 hover:text-blue-300">
+                              Change Image
+                              <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={(e) => {
+                                if (e.target.files && e.target.files.length > 0) {
+                                  if (e.target.files[0].size > 5 * 1024 * 1024) { alert("Max 5MB"); return; }
+                                  setNewItemImageFile(e.target.files[0]);
+                                }
+                              }} />
+                            </label>
+                            <button type="button" onClick={() => setNewItemImageFile(null)} className="text-xs font-bold text-rose-500 hover:text-rose-400 text-left">
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-4">
+                          <div className="w-16 h-16 rounded-lg bg-slate-800 flex items-center justify-center border border-slate-700 border-dashed">
+                            <ImageIcon className="w-6 h-6 text-slate-600" />
+                          </div>
+                          <div>
+                            <label className="cursor-pointer px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-lg border border-slate-700 transition-colors inline-flex items-center gap-1.5">
+                              <Upload className="w-3.5 h-3.5" /> Select Image
+                              <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={(e) => {
+                                if (e.target.files && e.target.files.length > 0) {
+                                  if (e.target.files[0].size > 5 * 1024 * 1024) { alert("Max 5MB"); return; }
+                                  setNewItemImageFile(e.target.files[0]);
+                                }
+                              }} />
+                            </label>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-bold rounded-xl text-sm transition-all cursor-pointer"
+                  disabled={saving || uploadingImage}
+                  className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-bold rounded-xl text-sm transition-all cursor-pointer disabled:opacity-70"
                 >
-                  {saving ? 'Saving...' : (editingItemId ? 'Update Item' : 'Create Item')}
+                  {saving ? (uploadingImage ? 'Uploading Image...' : 'Saving...') : (editingItemId ? 'Update Item' : 'Create Item')}
                 </button>
               </form>
             </div>

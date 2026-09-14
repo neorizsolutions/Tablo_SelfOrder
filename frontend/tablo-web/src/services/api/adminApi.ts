@@ -48,13 +48,17 @@ export interface MenuModifier {
 
 export interface MenuItem {
   id: string;
-  categoryId: string;
+  menuCategoryId: string;
   name: string;
   description: string | null;
   price: number;
   image: string | null;
   isAvailable: boolean;
+  isActive: boolean;
   displayOrder: number;
+  stockTrackingEnabled: boolean;
+  stockQuantity: number | null;
+  lowStockThreshold: number | null;
   modifiers: MenuModifier[];
 }
 
@@ -199,13 +203,16 @@ export const adminApi = {
   },
 
   async createItem(payload: {
-    categoryId: string;
+    menuCategoryId: string;
     name: string;
     description?: string;
     price: number;
     image?: string;
     isAvailable?: boolean;
     displayOrder?: number;
+    stockTrackingEnabled?: boolean;
+    stockQuantity?: number | null;
+    lowStockThreshold?: number | null;
   }): Promise<ApiResponse<MenuItem>> {
     return apiClient<MenuItem>('/menu/items', {
       method: 'POST',
@@ -214,13 +221,17 @@ export const adminApi = {
   },
 
   async updateItem(id: string, payload: {
-    categoryId: string;
+    menuCategoryId: string;
     name: string;
     description?: string;
     price: number;
     image?: string;
     isAvailable?: boolean;
+    isActive?: boolean;
     displayOrder?: number;
+    stockTrackingEnabled?: boolean;
+    stockQuantity?: number | null;
+    lowStockThreshold?: number | null;
   }): Promise<ApiResponse<MenuItem>> {
     return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -238,6 +249,21 @@ export const adminApi = {
     return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}/availability`, {
       method: 'POST',
       body: JSON.stringify({ isAvailable }),
+    });
+  },
+
+  async uploadItemImage(id: string, file: File): Promise<ApiResponse<MenuItem>> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}/image`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  async deleteItemImage(id: string): Promise<ApiResponse<MenuItem>> {
+    return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}/image`, {
+      method: 'DELETE',
     });
   },
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using System.IO;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Menu;
 using Tablo.Domain.Entities;
@@ -15,11 +16,13 @@ namespace Tablo.Application.Services
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
+        private readonly IStorageService _storageService;
 
-        public MenuService(IApplicationDbContext context, ICurrentTenant currentTenant)
+        public MenuService(IApplicationDbContext context, ICurrentTenant currentTenant, IStorageService storageService)
         {
             _context = context;
             _currentTenant = currentTenant;
+            _storageService = storageService;
         }
 
         private Guid GetRequiredTenantId()
@@ -184,6 +187,26 @@ namespace Tablo.Application.Services
 
         #endregion
 
+        private async Task<string?> GetImageUrlAsync(string? imageKey)
+        {
+            if (string.IsNullOrEmpty(imageKey))
+            {
+                return null;
+            }
+
+            if (imageKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || imageKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return imageKey;
+            }
+
+            if (imageKey.StartsWith("/"))
+            {
+                return imageKey;
+            }
+
+            return await _storageService.GetPresignedUrlAsync(imageKey, TimeSpan.FromHours(1));
+        }
+
         #region MenuItem Operations
 
         private async Task ValidateCategoryOwnershipAsync(Guid categoryId, Guid tenantId, CancellationToken cancellationToken)
@@ -222,13 +245,17 @@ namespace Tablo.Application.Services
                 IsAvailable = request.IsAvailable,
                 IsActive = request.IsActive,
                 DisplayOrder = request.DisplayOrder,
+                StockTrackingEnabled = request.StockTrackingEnabled,
+                StockQuantity = request.StockQuantity,
+                LowStockThreshold = request.LowStockThreshold,
                 RestaurantId = tenantId
             };
 
             await _context.MenuItems.AddAsync(item, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, item.Image, item.IsAvailable, item.IsActive, item.DisplayOrder, Enumerable.Empty<MenuModifierResponse>());
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, Enumerable.Empty<MenuModifierResponse>());
         }
 
         public async Task<IEnumerable<MenuItemResponse>> GetItemsAsync(CancellationToken cancellationToken = default)
@@ -241,7 +268,14 @@ namespace Tablo.Application.Services
                 .ThenBy(i => i.Name)
                 .ToListAsync(cancellationToken);
 
-            return items.Select(i => new MenuItemResponse(i.Id, i.RestaurantId, i.MenuCategoryId, i.Name, i.Description, i.Price, i.Image, i.IsAvailable, i.IsActive, i.DisplayOrder, i.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>()));
+            var responses = new List<MenuItemResponse>();
+            foreach(var i in items)
+            {
+                var imageUrl = await GetImageUrlAsync(i.Image);
+                responses.Add(new MenuItemResponse(i.Id, i.RestaurantId, i.MenuCategoryId, i.Name, i.Description, i.Price, imageUrl, i.IsAvailable, i.IsActive, i.DisplayOrder, i.StockTrackingEnabled, i.StockQuantity, i.LowStockThreshold, i.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>()));
+            }
+
+            return responses;
         }
 
         public async Task<MenuItemResponse> GetItemByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -256,7 +290,8 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Menu item not found.");
             }
 
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, item.Image, item.IsAvailable, item.IsActive, item.DisplayOrder, item.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>());
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, item.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>());
         }
 
         public async Task<MenuItemResponse> UpdateItemAsync(Guid id, UpdateMenuItemRequest request, CancellationToken cancellationToken = default)
@@ -292,13 +327,17 @@ namespace Tablo.Application.Services
             item.IsAvailable = request.IsAvailable;
             item.IsActive = request.IsActive;
             item.DisplayOrder = request.DisplayOrder;
+            item.StockTrackingEnabled = request.StockTrackingEnabled;
+            item.StockQuantity = request.StockQuantity;
+            item.LowStockThreshold = request.LowStockThreshold;
             item.LastModifiedUtc = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(cancellationToken);
 
             var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
 
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, item.Image, item.IsAvailable, item.IsActive, item.DisplayOrder, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
         }
 
         public async Task<MenuItemResponse> ActivateItemAsync(Guid id, CancellationToken cancellationToken = default)
@@ -319,7 +358,8 @@ namespace Tablo.Application.Services
 
             var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
 
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, item.Image, item.IsAvailable, item.IsActive, item.DisplayOrder, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
         }
 
         public async Task<MenuItemResponse> DeactivateItemAsync(Guid id, CancellationToken cancellationToken = default)
@@ -340,7 +380,8 @@ namespace Tablo.Application.Services
 
             var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
 
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, item.Image, item.IsAvailable, item.IsActive, item.DisplayOrder, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
         }
 
         public async Task<MenuItemResponse> SetItemAvailabilityAsync(Guid id, bool isAvailable, CancellationToken cancellationToken = default)
@@ -361,7 +402,8 @@ namespace Tablo.Application.Services
 
             var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
 
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, item.Image, item.IsAvailable, item.IsActive, item.DisplayOrder, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
         }
 
         public async Task DeleteItemAsync(Guid id, CancellationToken cancellationToken = default)
@@ -380,6 +422,76 @@ namespace Tablo.Application.Services
             item.IsActive = false;
             item.LastModifiedUtc = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task<MenuItemResponse> UploadItemImageAsync(Guid id, Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var item = await _context.MenuItems
+                .FirstOrDefaultAsync(i => i.Id == id && i.RestaurantId == tenantId, cancellationToken);
+
+            if (item == null)
+            {
+                throw new KeyNotFoundException("Menu item not found.");
+            }
+
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            var extension = Path.GetExtension(fileName).ToLowerInvariant();
+            if (!allowedExtensions.Contains(extension))
+            {
+                throw new DomainException("Unsupported image format. Allowed formats are JPEG, PNG, WebP.");
+            }
+
+            if (fileStream.Length > 5 * 1024 * 1024)
+            {
+                throw new DomainException("Image size exceeds the 5MB limit.");
+            }
+
+            var uniqueFileName = $"{Guid.NewGuid():N}{extension}";
+            var prefix = $"restaurants/{tenantId}/menu/{item.Id}";
+
+            var newImageUrl = await _storageService.UploadFileAsync(fileStream, uniqueFileName, contentType, prefix, cancellationToken);
+
+            var oldImageUrl = item.Image;
+            item.Image = newImageUrl;
+            item.LastModifiedUtc = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            if (!string.IsNullOrEmpty(oldImageUrl))
+            {
+                await _storageService.DeleteFileAsync(oldImageUrl, cancellationToken);
+            }
+
+            var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
+
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
+        }
+
+        public async Task<MenuItemResponse> RemoveItemImageAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var item = await _context.MenuItems
+                .FirstOrDefaultAsync(i => i.Id == id && i.RestaurantId == tenantId, cancellationToken);
+
+            if (item == null)
+            {
+                throw new KeyNotFoundException("Menu item not found.");
+            }
+
+            if (!string.IsNullOrEmpty(item.Image))
+            {
+                await _storageService.DeleteFileAsync(item.Image, cancellationToken);
+                item.Image = null;
+                item.LastModifiedUtc = DateTime.UtcNow;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
+
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
         }
 
         #endregion
@@ -529,33 +641,52 @@ namespace Tablo.Application.Services
                 .ThenBy(c => c.Name)
                 .ToListAsync(cancellationToken);
 
-            var publicCategories = categories
-                .Select(c => new PublicMenuCategoryResponse(
+            var publicCategories = new List<PublicMenuCategoryResponse>();
+            foreach (var c in categories)
+            {
+                var activeItems = c.Items
+                    .Where(i => i.IsActive && i.IsAvailable)
+                    .OrderBy(i => i.DisplayOrder)
+                    .ThenBy(i => i.Name)
+                    .ToList();
+
+                if (!activeItems.Any())
+                {
+                    continue;
+                }
+
+                var publicItems = new List<PublicMenuItemResponse>();
+                foreach (var i in activeItems)
+                {
+                    var imageUrl = await GetImageUrlAsync(i.Image);
+                    var publicModifiers = i.Modifiers
+                        .Where(m => m.IsActive)
+                        .Select(m => new PublicMenuModifierResponse(m.Id, m.Name, m.Price))
+                        .ToList();
+
+                    publicItems.Add(new PublicMenuItemResponse(
+                        i.Id,
+                        i.Name,
+                        i.Description,
+                        i.Price,
+                        imageUrl,
+                        i.IsAvailable,
+                        i.DisplayOrder,
+                        i.StockTrackingEnabled,
+                        i.StockQuantity,
+                        i.LowStockThreshold,
+                        publicModifiers
+                    ));
+                }
+
+                publicCategories.Add(new PublicMenuCategoryResponse(
                     c.Id,
                     c.Name,
                     c.Description,
                     c.DisplayOrder,
-                    c.Items
-                        .Where(i => i.IsActive && i.IsAvailable)
-                        .OrderBy(i => i.DisplayOrder)
-                        .ThenBy(i => i.Name)
-                        .Select(i => new PublicMenuItemResponse(
-                            i.Id, 
-                            i.Name, 
-                            i.Description, 
-                            i.Price, 
-                            i.Image, 
-                            i.IsAvailable, 
-                            i.DisplayOrder,
-                            i.Modifiers
-                                .Where(m => m.IsActive)
-                                .Select(m => new PublicMenuModifierResponse(m.Id, m.Name, m.Price))
-                                .ToList()
-                        ))
-                        .ToList()
-                ))
-                .Where(c => c.Items.Any())
-                .ToList();
+                    publicItems
+                ));
+            }
 
             return new PublicMenuResponse(
                 restaurantName,

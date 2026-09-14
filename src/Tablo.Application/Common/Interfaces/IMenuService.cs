@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Tablo.Application.Menu;
+using System.IO;
 
 namespace Tablo.Application.Common.Interfaces
 {
@@ -25,6 +26,8 @@ namespace Tablo.Application.Common.Interfaces
         Task<MenuItemResponse> ActivateItemAsync(Guid id, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> DeactivateItemAsync(Guid id, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> SetItemAvailabilityAsync(Guid id, bool isAvailable, CancellationToken cancellationToken = default);
+        Task<MenuItemResponse> UploadItemImageAsync(Guid id, Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default);
+        Task<MenuItemResponse> RemoveItemImageAsync(Guid id, CancellationToken cancellationToken = default);
         Task DeleteItemAsync(Guid id, CancellationToken cancellationToken = default);
 
         // Modifier Operations

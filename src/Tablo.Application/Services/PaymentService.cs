@@ -228,6 +228,31 @@ namespace Tablo.Application.Services
             // Mark order as Paid
             order.MarkPaid();
 
+            // Handle inventory: decrement stock and remove reservations
+            var reservations = await _context.StockReservations
+                .IgnoreQueryFilters()
+                .Where(r => r.OrderId == order.Id)
+                .ToListAsync(cancellationToken);
+
+            if (reservations.Any())
+            {
+                var menuItems = await _context.MenuItems
+                    .IgnoreQueryFilters()
+                    .Where(m => reservations.Select(r => r.MenuItemId).Contains(m.Id))
+                    .ToListAsync(cancellationToken);
+
+                foreach (var reservation in reservations)
+                {
+                    var menuItem = menuItems.FirstOrDefault(m => m.Id == reservation.MenuItemId);
+                    if (menuItem != null && menuItem.StockTrackingEnabled && menuItem.StockQuantity.HasValue)
+                    {
+                        menuItem.StockQuantity -= reservation.Quantity;
+                    }
+                }
+                
+                _context.StockReservations.RemoveRange(reservations);
+            }
+
             // Update payment record
             payment.Status = PaymentStatus.Paid;
             payment.LastModifiedUtc = DateTime.UtcNow;

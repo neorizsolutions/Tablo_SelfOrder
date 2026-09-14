@@ -25,6 +25,23 @@ namespace Tablo.Api
         public static async Task Main(string[] args)
         {
             // Configure Serilog bootstrap
+            // Load .env and .env.local into Environment Variables
+            var envFiles = new[] { ".env", ".env.local", "../.env", "../../.env" };
+            foreach (var file in envFiles)
+            {
+                if (System.IO.File.Exists(file))
+                {
+                    foreach (var line in System.IO.File.ReadAllLines(file))
+                    {
+                        var parts = line.Split('=', 2, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length == 2 && !line.TrimStart().StartsWith("#"))
+                        {
+                            Environment.SetEnvironmentVariable(parts[0].Trim(), parts[1].Trim());
+                        }
+                    }
+                }
+            }
+
             var configuration = new ConfigurationBuilder()
                 .AddJsonFile("appsettings.json")
                 .AddEnvironmentVariables()

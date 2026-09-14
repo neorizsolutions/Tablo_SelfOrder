@@ -47,9 +47,15 @@ namespace Tablo.Infrastructure
             // Register PDF Service
             services.AddScoped<IReceiptService, PdfReceiptService>();
 
+            // Register Storage Service
+            services.AddScoped<IStorageService, Tablo.Infrastructure.Services.Storage.S3StorageService>();
+
             // Register dynamic permission authorization policies
             services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
             services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
+            // Register Background Services
+            services.AddHostedService<ReservationCleanupService>();
 
             return services;
         }

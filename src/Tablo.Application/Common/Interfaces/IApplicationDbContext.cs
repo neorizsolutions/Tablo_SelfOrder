@@ -1,4 +1,4 @@
-﻿using System.Threading;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Tablo.Domain.Entities;
@@ -21,6 +21,7 @@ namespace Tablo.Application.Common.Interfaces
         DbSet<Order> Orders { get; }
         DbSet<OrderItem> OrderItems { get; }
         DbSet<Payment> Payments { get; }
+        DbSet<StockReservation> StockReservations { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }

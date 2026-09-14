@@ -10,6 +10,9 @@ namespace Tablo.Application.Menu
         string? Image,
         bool IsAvailable,
         int DisplayOrder,
+        bool StockTrackingEnabled,
+        int? StockQuantity,
+        int? LowStockThreshold,
         IEnumerable<PublicMenuModifierResponse> Modifiers
     );
 }

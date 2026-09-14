@@ -20,6 +20,7 @@ namespace Tablo.UnitTests
     {
         private readonly ApplicationDbContext _dbContext;
         private readonly FakeCurrentTenant _fakeTenant;
+        private readonly FakeStorageService _fakeStorage;
         private readonly OrderService _orderService;
         private readonly MenuService _menuService;
         private readonly TableService _tableService;
@@ -27,6 +28,7 @@ namespace Tablo.UnitTests
         public CustomerFlowUnitTests()
         {
             _fakeTenant = new FakeCurrentTenant();
+            _fakeStorage = new FakeStorageService();
 
             var options = new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -34,8 +36,15 @@ namespace Tablo.UnitTests
 
             _dbContext = new ApplicationDbContext(options, _fakeTenant, new FakeEncryptionService());
             _orderService = new OrderService(_dbContext, _fakeTenant);
-            _menuService = new MenuService(_dbContext, _fakeTenant);
+            _menuService = new MenuService(_dbContext, _fakeTenant, _fakeStorage);
             _tableService = new TableService(_dbContext);
+        }
+
+        private class FakeStorageService : IStorageService
+        {
+            public Task<string> UploadFileAsync(System.IO.Stream fileStream, string fileName, string contentType, string prefix, System.Threading.CancellationToken cancellationToken = default) => Task.FromResult($"fake_url/{fileName}");
+            public Task DeleteFileAsync(string fileUrl, System.Threading.CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public Task<string> GetPresignedUrlAsync(string objectKey, TimeSpan expiration, System.Threading.CancellationToken cancellationToken = default) => Task.FromResult(objectKey);
         }
 
         [Fact]
@@ -303,6 +312,78 @@ namespace Tablo.UnitTests
             Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
             await action.Should().ThrowAsync<DomainException>()
                 .WithMessage("Menu item 'Souffle' is currently unavailable.");
+        }
+
+        [Fact]
+        public async Task UploadItemImageAsync_ShouldReturnUpdatedMenuItem_WhenUploadSucceeds()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var fakeStream = new System.IO.MemoryStream(new byte[100]); // Valid size
+
+            // Act
+            var result = await _menuService.UploadItemImageAsync(item.Id, fakeStream, "burger.png", "image/png");
+
+            // Assert
+            result.Should().NotBeNull();
+            result.Image.Should().Contain("fake_url");
+            result.Image.Should().Contain(".png");
+            
+            var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
+            dbItem!.Image.Should().Be(result.Image);
+        }
+
+        [Fact]
+        public async Task UploadItemImageAsync_ShouldThrowException_WhenFileTypeIsInvalid()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var fakeStream = new System.IO.MemoryStream(new byte[100]);
+
+            // Act & Assert
+            Func<Task> action = () => _menuService.UploadItemImageAsync(item.Id, fakeStream, "burger.pdf", "application/pdf");
+            await action.Should().ThrowAsync<DomainException>().WithMessage("Unsupported image format*");
+        }
+
+        [Fact]
+        public async Task UploadItemImageAsync_ShouldThrowException_WhenFileSizeExceedsLimit()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            // Create a fake stream simulating > 5MB
+            var bigStream = new FakeLengthStream(6 * 1024 * 1024);
+
+            // Act & Assert
+            Func<Task> action = () => _menuService.UploadItemImageAsync(item.Id, bigStream, "burger.png", "image/png");
+            await action.Should().ThrowAsync<DomainException>().WithMessage("Image size exceeds the 5MB limit.");
+        }
+
+        private class FakeLengthStream : System.IO.MemoryStream
+        {
+            private readonly long _length;
+            public FakeLengthStream(long length) { _length = length; }
+            public override long Length => _length;
         }
 
         public void Dispose()

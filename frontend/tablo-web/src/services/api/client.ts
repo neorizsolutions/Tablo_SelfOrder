@@ -38,9 +38,12 @@ export async function apiClient<T>(
   const { skipAuth = false, headers: customHeaders, ...restOptions } = options;
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     ...(customHeaders as Record<string, string>),
   };
+
+  if (!(restOptions.body instanceof FormData) && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (!skipAuth) {
     const token = authStorage.getAccessToken();
@@ -116,9 +119,37 @@ export async function apiClient<T>(
         message: 'Session expired. Please log in again.',
       };
     }
+    let data: any;
+    const text = await response.text();
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        data = {
+          succeeded: false,
+          message: `Server returned non-JSON response (Status ${response.status})`,
+        };
+      }
+    } else {
+      data = response.ok ? {} : {
+        succeeded: false,
+        message: `Request failed with status ${response.status}`,
+      };
+    }
 
-    const data: ApiResponse<T> = await response.json();
-    return data;
+    if (!response.ok && !data.message && !data.errors) {
+       data.succeeded = data.Succeeded ?? false;
+       data.message = data.Message || `HTTP Error ${response.status}: ${response.statusText}`;
+       if (data.Errors) data.errors = data.Errors;
+    }
+
+    // Map PascalCase to camelCase if they exist
+    if (data.Succeeded !== undefined) data.succeeded = data.Succeeded;
+    if (data.Message !== undefined) data.message = data.Message;
+    if (data.Data !== undefined) data.data = data.Data;
+    if (data.Errors !== undefined) data.errors = data.Errors;
+
+    return data as ApiResponse<T>;
   } catch (err) {
     return {
       succeeded: false,

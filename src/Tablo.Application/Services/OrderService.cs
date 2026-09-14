@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -133,6 +134,24 @@ namespace Tablo.Application.Services
                 {
                     throw new DomainException($"Menu item '{menuItem.Name}' belongs to an inactive or invalid category.");
                 }
+
+                if (menuItem.StockTrackingEnabled)
+                {
+                    var quantityRequested = normalizedItems.Where(ni => ni.MenuItemId == menuItem.Id).Sum(ni => ni.Quantity);
+                    // NOTE: The definitive stock availability check (with row-level locking)
+                    // occurs inside the transaction below. This pre-check is a fast-fail to
+                    // give better error messages before opening a transaction.
+                    var activeReservations = await _context.StockReservations
+                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                        .SumAsync(r => r.Quantity, cancellationToken);
+
+                    var availableStock = (menuItem.StockQuantity ?? 0) - activeReservations;
+
+                    if (availableStock < quantityRequested)
+                    {
+                        throw new DomainException($"Not enough stock for '{menuItem.Name}'. Only {availableStock} left.");
+                    }
+                }
             }
 
             decimal subtotal = 0.00m;
@@ -227,8 +246,90 @@ namespace Tablo.Application.Services
 
             try
             {
-                await _context.Orders.AddAsync(order, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
+                // Use a Serializable transaction so that concurrent reservations for the same
+                // stock-tracked item are detected by PostgreSQL and one will receive a
+                // serialization failure rather than both succeeding (preventing overselling).
+                if (_context is DbContext efContext)
+                {
+                    var hasTrackedItems = normalizedItems.Any(ni =>
+                        menuItems.First(m => m.Id == ni.MenuItemId).StockTrackingEnabled);
+
+                    if (hasTrackedItems)
+                    {
+                        var db = efContext.Database;
+                        var strategy = db.CreateExecutionStrategy();
+                        await strategy.ExecuteAsync(async () =>
+                        {
+                            using var txn = await db.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                            try
+                            {
+                                // Re-validate stock inside the serializable transaction to catch races
+                                foreach (var menuItem in menuItems.Where(m => m.StockTrackingEnabled))
+                                {
+                                    var quantityRequested = normalizedItems.Where(ni => ni.MenuItemId == menuItem.Id).Sum(ni => ni.Quantity);
+                                    var activeReservationsInTxn = await _context.StockReservations
+                                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                                        .SumAsync(r => r.Quantity, cancellationToken);
+                                    var availableStockInTxn = (menuItem.StockQuantity ?? 0) - activeReservationsInTxn;
+                                    if (availableStockInTxn < quantityRequested)
+                                    {
+                                        throw new DomainException($"Not enough stock for '{menuItem.Name}'. Only {availableStockInTxn} left.");
+                                    }
+                                }
+
+                                await _context.Orders.AddAsync(order, cancellationToken);
+                                foreach (var normalizedItem in normalizedItems)
+                                {
+                                    var menuItem = menuItems.First(mi => mi.Id == normalizedItem.MenuItemId);
+                                    if (menuItem.StockTrackingEnabled)
+                                    {
+                                        _context.StockReservations.Add(new StockReservation
+                                        {
+                                            MenuItemId = menuItem.Id,
+                                            OrderId = order.Id,
+                                            Quantity = normalizedItem.Quantity,
+                                            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5)
+                                        });
+                                    }
+                                }
+                                await _context.SaveChangesAsync(cancellationToken);
+                                await txn.CommitAsync(cancellationToken);
+                            }
+                            catch
+                            {
+                                await txn.RollbackAsync(cancellationToken);
+                                throw;
+                            }
+                        });
+                    }
+                    else
+                    {
+                        await _context.Orders.AddAsync(order, cancellationToken);
+                        await _context.SaveChangesAsync(cancellationToken);
+                    }
+                }
+                else
+                {
+                    await _context.Orders.AddAsync(order, cancellationToken);
+
+                    // Add reservations
+                    foreach (var normalizedItem in normalizedItems)
+                    {
+                        var menuItem = menuItems.First(mi => mi.Id == normalizedItem.MenuItemId);
+                        if (menuItem.StockTrackingEnabled)
+                        {
+                            _context.StockReservations.Add(new StockReservation
+                            {
+                                MenuItemId = menuItem.Id,
+                                OrderId = order.Id,
+                                Quantity = normalizedItem.Quantity,
+                                ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5)
+                            });
+                        }
+                    }
+
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
             }
             catch (DbUpdateException) when (!string.IsNullOrWhiteSpace(idempotencyToken))
             {

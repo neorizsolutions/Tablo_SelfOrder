@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Tablo.Application.Menu
 {
@@ -10,6 +10,9 @@ namespace Tablo.Application.Menu
         string? Image,
         bool IsAvailable,
         bool IsActive,
-        int DisplayOrder
+        int DisplayOrder,
+        bool StockTrackingEnabled = false,
+        int? StockQuantity = null,
+        int? LowStockThreshold = null
     );
 }

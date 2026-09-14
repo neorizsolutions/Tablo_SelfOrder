@@ -14,6 +14,9 @@ namespace Tablo.Application.Menu
         bool IsAvailable,
         bool IsActive,
         int DisplayOrder,
+        bool StockTrackingEnabled,
+        int? StockQuantity,
+        int? LowStockThreshold,
         IEnumerable<MenuModifierResponse> Modifiers
     );
 }

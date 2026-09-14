@@ -165,19 +165,22 @@ export default function MenuPage() {
                       </div>
                       <div className="mp-item-controls">
                         {qty === 0 ? (
-                          <button
-                            className="mp-add-btn"
-                            onClick={() => handleAddClick(item)}
-                          >
-                            + ADD
-                          </button>
+                          item.stockTrackingEnabled && item.stockQuantity !== null && item.stockQuantity <= 0 ? (
+                            <span className="mp-qty-num text-rose-500 font-bold px-3 py-1 bg-rose-500/10 rounded-lg">Sold Out</span>
+                          ) : (
+                            <button
+                              className="mp-add-btn"
+                              onClick={() => handleAddClick(item)}
+                            >
+                              + ADD
+                            </button>
+                          )
                         ) : (
                           <div className="mp-qty-control">
-                            {/* For items with modifiers, clicking minus on the list view could be ambiguous if they have multiple variants. 
-                                We'll just let them add more variants by clicking the count, or remove them in the cart drawer. */}
                             <span className="mp-qty-num text-amber-500 font-bold px-3 py-1 bg-amber-500/10 rounded-lg">{qty} added</span>
                             <button
-                              className="mp-qty-btn bg-amber-500 text-slate-950 ml-2"
+                              className="mp-qty-btn bg-amber-500 text-slate-950 ml-2 disabled:opacity-50"
+                              disabled={item.stockTrackingEnabled && item.stockQuantity !== null && qty >= item.stockQuantity}
                               onClick={() => handleAddClick(item)}
                             >+</button>
                           </div>
@@ -220,7 +223,16 @@ export default function MenuPage() {
                     <div className="mp-qty-control mp-qty-sm self-end">
                       <button className="mp-qty-btn" onClick={() => removeItem(i.cartItemId)}>−</button>
                       <span className="mp-qty-num">{i.quantity}</span>
-                      <button className="mp-qty-btn" onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}>+</button>
+                      <button 
+                        className="mp-qty-btn disabled:opacity-50" 
+                        disabled={(() => {
+                          const itemDef = menu.categories.flatMap(c => c.items).find(x => x.id === i.id);
+                          return itemDef?.stockTrackingEnabled && itemDef?.stockQuantity !== null && getItemQty(i.id) >= itemDef.stockQuantity;
+                        })()}
+                        onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}
+                      >
+                        +
+                      </button>
                     </div>
                   </div>
                 ))
