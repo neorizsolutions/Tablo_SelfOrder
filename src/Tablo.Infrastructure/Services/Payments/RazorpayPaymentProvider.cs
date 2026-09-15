@@ -16,9 +16,11 @@ namespace Tablo.Infrastructure.Services.Payments
 
         public Task<PaymentIntentResponse> CreatePaymentIntentAsync(Domain.Entities.Order order, Domain.Entities.RestaurantSettings settings, CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(settings.PaymentApiKey) || string.IsNullOrWhiteSpace(settings.PaymentApiSecret))
+            if (string.IsNullOrWhiteSpace(settings.PaymentApiKey) || 
+                string.IsNullOrWhiteSpace(settings.PaymentApiSecret) ||
+                !settings.PaymentApiKey.StartsWith("rzp_"))
             {
-                throw new DomainException("Razorpay API Key or Secret is not configured for this restaurant.");
+                throw new DomainException("Razorpay payment gateway requires reconfiguration.");
             }
 
             var client = new RazorpayClient(settings.PaymentApiKey, settings.PaymentApiSecret);

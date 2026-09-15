@@ -35,7 +35,9 @@ namespace Tablo.Infrastructure.Services
             }
             catch
             {
-                return cipherText; // Fallback in case it's not encrypted (e.g. migration from plaintext)
+                // Decryption failed (e.g. data protection keys were wiped).
+                // MUST NOT return ciphertext because downstream services expect plaintext.
+                return null;
             }
         }
     }
