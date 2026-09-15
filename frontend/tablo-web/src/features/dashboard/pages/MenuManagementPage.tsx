@@ -325,6 +325,7 @@ export const MenuManagementPage: React.FC = () => {
       const res = await adminApi.deleteItem(id);
       if (res.succeeded) {
         setItems(prev => prev.filter(i => i.id !== id));
+        loadData(); // Sync with backend state
       } else {
         alert(res.message ?? 'Failed to delete item.');
       }

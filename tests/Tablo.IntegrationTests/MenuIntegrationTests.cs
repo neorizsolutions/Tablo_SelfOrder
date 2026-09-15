@@ -114,15 +114,19 @@ namespace Tablo.IntegrationTests
             var deleteCatFailResponse = await authClient.DeleteAsync($"/api/v1/menu/categories/{categoryId}");
             deleteCatFailResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-            // Delete item (archives by setting IsActive = false)
+            // Delete item (since it has no orders, it will be hard deleted)
             var deleteItemResponse = await authClient.DeleteAsync($"/api/v1/menu/items/{itemId}");
             deleteItemResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            // Verify item is soft deleted (active is false but still exists in DB context)
+            // Verify item is hard deleted (no longer exists in DB)
             var getItemResponse = await authClient.GetAsync($"/api/v1/menu/items/{itemId}");
-            getItemResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-            var getItemResult = await getItemResponse.Content.ReadFromJsonAsync<ApiResponse<MenuItemResponse>>();
-            getItemResult!.Data!.IsActive.Should().BeFalse();
+            getItemResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            
+            // Verify item is absent from GetItemsAsync (list)
+            var getItemsResponse = await authClient.GetAsync("/api/v1/menu/items");
+            getItemsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+            var getItemsResult = await getItemsResponse.Content.ReadFromJsonAsync<ApiResponse<IEnumerable<MenuItemResponse>>>();
+            getItemsResult!.Data.Should().NotContain(i => i.Id == itemId);
         }
 
         [Fact]

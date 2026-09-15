@@ -263,7 +263,7 @@ namespace Tablo.Application.Services
             var tenantId = GetRequiredTenantId();
             var items = await _context.MenuItems
                 .Include(i => i.Modifiers)
-                .Where(i => i.RestaurantId == tenantId)
+                .Where(i => i.RestaurantId == tenantId && i.IsActive)
                 .OrderBy(i => i.DisplayOrder)
                 .ThenBy(i => i.Name)
                 .ToListAsync(cancellationToken);
@@ -420,10 +420,30 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Menu item not found.");
             }
 
-            // Historical Data Rule: Do not physically delete menu items to avoid breaking future order records.
-            // Soft delete/archiving by deactivating the item.
-            item.IsActive = false;
-            item.LastModifiedUtc = DateTime.UtcNow;
+            var hasOrders = await _context.OrderItems.AnyAsync(oi => oi.MenuItemId == id, cancellationToken);
+
+            if (!hasOrders)
+            {
+                if (!string.IsNullOrEmpty(item.Image))
+                {
+                    try
+                    {
+                        await _storageService.DeleteFileAsync(item.Image, cancellationToken);
+                    }
+                    catch (Exception)
+                    {
+                        // Swallow exception to ensure item is deleted even if image missing
+                    }
+                }
+                _context.MenuItems.Remove(item);
+            }
+            else
+            {
+                // Soft delete/archiving by deactivating the item.
+                item.IsActive = false;
+                item.LastModifiedUtc = DateTime.UtcNow;
+            }
+
             await _context.SaveChangesAsync(cancellationToken);
         }
 
