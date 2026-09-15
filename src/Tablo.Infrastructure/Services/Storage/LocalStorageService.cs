@@ -66,6 +66,7 @@ namespace Tablo.Infrastructure.Services.Storage
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Error deleting local file. Url: {Url}", fileUrl);
+                throw new Tablo.Domain.Exceptions.DomainException("Failed to delete local image.");
             }
             
             return Task.CompletedTask;

@@ -463,7 +463,14 @@ namespace Tablo.Application.Services
 
             if (!string.IsNullOrEmpty(oldImageUrl))
             {
-                await _storageService.DeleteFileAsync(oldImageUrl, cancellationToken);
+                try
+                {
+                    await _storageService.DeleteFileAsync(oldImageUrl, cancellationToken);
+                }
+                catch (Exception)
+                {
+                    // Swallow exception so upload doesn't fail
+                }
             }
 
             var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);

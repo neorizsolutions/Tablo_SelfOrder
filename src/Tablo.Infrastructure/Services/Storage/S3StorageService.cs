@@ -143,7 +143,7 @@ namespace Tablo.Infrastructure.Services.Storage
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Error deleting file from S3. Url: {Url}", fileUrl);
-                // avoiding a breaking error just because cleanup failed.
+                throw new Tablo.Domain.Exceptions.DomainException("Failed to delete image from storage.");
             }
         }
 
