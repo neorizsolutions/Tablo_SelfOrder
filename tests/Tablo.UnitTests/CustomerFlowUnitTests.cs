@@ -379,6 +379,105 @@ namespace Tablo.UnitTests
             await action.Should().ThrowAsync<DomainException>().WithMessage("Image size exceeds the 5MB limit.");
         }
 
+        [Fact]
+        public async Task UpdateItem_WithNullImage_PreservesExistingImage()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId, Image = "existing_image.png" };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new UpdateMenuItemRequest(category.Id, "Updated Burger", null, 12m, null, true, true, 1);
+
+            // Act
+            var result = await _menuService.UpdateItemAsync(item.Id, request);
+
+            // Assert
+            result.Should().NotBeNull();
+            result.Image.Should().Be("existing_image.png"); // Should NOT be null
+            
+            var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
+            dbItem!.Image.Should().Be("existing_image.png");
+        }
+
+        [Fact]
+        public async Task UpdateItem_WithNonNullImage_ExistingBehaviorRemainsCorrect()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId, Image = "existing_image.png" };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new UpdateMenuItemRequest(category.Id, "Updated Burger", null, 12m, "new_image.png", true, true, 1);
+
+            // Act
+            var result = await _menuService.UpdateItemAsync(item.Id, request);
+
+            // Assert
+            result.Should().NotBeNull();
+            result.Image.Should().Be("new_image.png"); // Explicit overwrite
+            
+            var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
+            dbItem!.Image.Should().Be("new_image.png");
+        }
+
+        [Fact]
+        public async Task UploadImage_ThenUpdateItem_DoesNotClearImage()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var fakeStream = new System.IO.MemoryStream(new byte[10]);
+
+            // Act 1: Upload
+            var uploadResult = await _menuService.UploadItemImageAsync(item.Id, fakeStream, "burger.png", "image/png");
+            
+            // Act 2: Update without image
+            var request = new UpdateMenuItemRequest(category.Id, "Burger", null, 15m, null, true, true, 1);
+            var updateResult = await _menuService.UpdateItemAsync(item.Id, request);
+
+            // Assert
+            updateResult.Image.Should().Be(uploadResult.Image);
+        }
+
+        [Fact]
+        public async Task RemoveImage_ThenUpdateItem_RemainsWithoutImage()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId, Image = "existing_image.png" };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            // Act 1: Remove
+            var removeResult = await _menuService.RemoveItemImageAsync(item.Id);
+            
+            // Act 2: Update without image
+            var request = new UpdateMenuItemRequest(category.Id, "Burger", null, 15m, null, true, true, 1);
+            var updateResult = await _menuService.UpdateItemAsync(item.Id, request);
+
+            // Assert
+            removeResult.Image.Should().BeNull();
+            updateResult.Image.Should().BeNull();
+        }
+
         private class FakeLengthStream : System.IO.MemoryStream
         {
             private readonly long _length;

@@ -41,3 +41,9 @@ desktop.ini
 *.tmp
 logs/
 *.log
+
+# --- Local Storage Simulator ---
+uploads/
+src/Tablo.Api/uploads/
+scratch/
+dummy_image.jpg

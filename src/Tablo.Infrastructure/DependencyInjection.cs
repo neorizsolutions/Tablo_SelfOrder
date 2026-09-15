@@ -48,7 +48,15 @@ namespace Tablo.Infrastructure
             services.AddScoped<IReceiptService, PdfReceiptService>();
 
             // Register Storage Service
-            services.AddScoped<IStorageService, Tablo.Infrastructure.Services.Storage.S3StorageService>();
+            var storageProvider = configuration["Storage:Provider"];
+            if (string.Equals(storageProvider, "Local", System.StringComparison.OrdinalIgnoreCase))
+            {
+                services.AddScoped<IStorageService, Tablo.Infrastructure.Services.Storage.LocalStorageService>();
+            }
+            else
+            {
+                services.AddScoped<IStorageService, Tablo.Infrastructure.Services.Storage.S3StorageService>();
+            }
 
             // Register dynamic permission authorization policies
             services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();

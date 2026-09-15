@@ -323,7 +323,10 @@ namespace Tablo.Application.Services
             item.Name = request.Name;
             item.Description = request.Description;
             item.Price = request.Price;
-            item.Image = request.Image;
+            if (request.Image != null)
+            {
+                item.Image = request.Image;
+            }
             item.IsAvailable = request.IsAvailable;
             item.IsActive = request.IsActive;
             item.DisplayOrder = request.DisplayOrder;

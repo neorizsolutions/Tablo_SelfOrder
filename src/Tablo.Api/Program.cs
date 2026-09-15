@@ -302,6 +302,25 @@ namespace Tablo.Api
 
                 app.UseCors("CorsPolicy");
 
+                // Serve local storage files for development S3 simulator
+                var storageProvider = builder.Configuration["Storage:Provider"];
+                if (app.Environment.IsDevelopment() && string.Equals(storageProvider, "Local", StringComparison.OrdinalIgnoreCase))
+                {
+                    var localPathSetting = builder.Configuration["Storage:LocalPath"] ?? "uploads/s3-simulator";
+                    var physicalPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "..", "..", localPathSetting));
+                    
+                    if (!System.IO.Directory.Exists(physicalPath))
+                    {
+                        System.IO.Directory.CreateDirectory(physicalPath);
+                    }
+
+                    app.UseStaticFiles(new StaticFileOptions
+                    {
+                        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(physicalPath),
+                        RequestPath = "/local-s3"
+                    });
+                }
+
                 app.UseRateLimiter();
 
                 app.UseAuthentication();
