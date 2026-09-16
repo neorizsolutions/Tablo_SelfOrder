@@ -621,7 +621,7 @@ namespace Tablo.Application.Services
 
                 restaurantId = restaurant.Id;
                 restaurantName = restaurant.Name;
-                restaurantLogo = restaurant.Logo;
+                restaurantLogo = await GetImageUrlAsync(restaurant.Logo);
                 orderingEnabled = restaurant.Settings?.OrderingEnabled == true;
                 currency = restaurant.Settings?.Currency ?? "INR";
             }
@@ -651,7 +651,7 @@ namespace Tablo.Application.Services
 
                 restaurantId = table.RestaurantId;
                 restaurantName = table.Restaurant.Name;
-                restaurantLogo = table.Restaurant.Logo;
+                restaurantLogo = await GetImageUrlAsync(table.Restaurant.Logo);
                 tableNumber = table.TableNumber;
                 orderingEnabled = table.Restaurant.Settings?.OrderingEnabled == true;
                 currency = table.Restaurant.Settings?.Currency ?? "INR";
@@ -670,6 +670,17 @@ namespace Tablo.Application.Services
                 .OrderBy(c => c.DisplayOrder)
                 .ThenBy(c => c.Name)
                 .ToListAsync(cancellationToken);
+
+            var activeItemsIds = categories.SelectMany(c => c.Items)
+                .Where(i => i.IsActive && i.IsAvailable && i.StockTrackingEnabled)
+                .Select(i => i.Id)
+                .ToList();
+
+            var activeReservationsByItem = await _context.StockReservations
+                .Where(r => activeItemsIds.Contains(r.MenuItemId) && r.ExpiresAtUtc > DateTime.UtcNow)
+                .GroupBy(r => r.MenuItemId)
+                .Select(g => new { MenuItemId = g.Key, TotalReserved = g.Sum(r => r.Quantity) })
+                .ToDictionaryAsync(x => x.MenuItemId, x => x.TotalReserved, cancellationToken);
 
             var publicCategories = new List<PublicMenuCategoryResponse>();
             foreach (var c in categories)
@@ -694,6 +705,13 @@ namespace Tablo.Application.Services
                         .Select(m => new PublicMenuModifierResponse(m.Id, m.Name, m.Price))
                         .ToList();
 
+                    int? availableStock = i.StockQuantity;
+                    if (i.StockTrackingEnabled && availableStock.HasValue)
+                    {
+                        var reserved = activeReservationsByItem.TryGetValue(i.Id, out var qty) ? qty : 0;
+                        availableStock = Math.Max(0, availableStock.Value - reserved);
+                    }
+
                     publicItems.Add(new PublicMenuItemResponse(
                         i.Id,
                         i.Name,
@@ -703,7 +721,7 @@ namespace Tablo.Application.Services
                         i.IsAvailable,
                         i.DisplayOrder,
                         i.StockTrackingEnabled,
-                        i.StockQuantity,
+                        availableStock,
                         i.LowStockThreshold,
                         publicModifiers
                     ));

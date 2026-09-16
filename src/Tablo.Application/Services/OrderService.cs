@@ -263,6 +263,16 @@ namespace Tablo.Application.Services
                             using var txn = await db.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
                             try
                             {
+                                // Acquire explicit row-level locks on stock-tracked menu items to strictly serialize concurrent checkouts
+                                // In PostgreSQL Serializable/RepeatableRead, we must actually UPDATE the row to trigger 
+                                // a serialization failure (SQLSTATE 40001) for blocked concurrent transactions.
+                                foreach (var menuItem in menuItems.Where(m => m.StockTrackingEnabled).OrderBy(m => m.Id))
+                                {
+                                    await efContext.Database.ExecuteSqlRawAsync(
+                                        "UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {0}", 
+                                        menuItem.Id);
+                                }
+
                                 // Re-validate stock inside the serializable transaction to catch races
                                 foreach (var menuItem in menuItems.Where(m => m.StockTrackingEnabled))
                                 {
@@ -270,14 +280,20 @@ namespace Tablo.Application.Services
                                     var activeReservationsInTxn = await _context.StockReservations
                                         .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
                                         .SumAsync(r => r.Quantity, cancellationToken);
+                                    
+                                    Console.WriteLine($"[DEBUG-OrderService] Item {menuItem.Name} - Requested: {quantityRequested}, ActiveRes: {activeReservationsInTxn}, Stock: {menuItem.StockQuantity}");
+
                                     var availableStockInTxn = (menuItem.StockQuantity ?? 0) - activeReservationsInTxn;
                                     if (availableStockInTxn < quantityRequested)
                                     {
+                                        Console.WriteLine($"[DEBUG-OrderService] DomainException THROWN! available {availableStockInTxn} < req {quantityRequested}");
                                         throw new DomainException($"Not enough stock for '{menuItem.Name}'. Only {availableStockInTxn} left.");
                                     }
                                 }
 
                                 await _context.Orders.AddAsync(order, cancellationToken);
+
+                                // Add reservations
                                 foreach (var normalizedItem in normalizedItems)
                                 {
                                     var menuItem = menuItems.First(mi => mi.Id == normalizedItem.MenuItemId);
@@ -292,12 +308,20 @@ namespace Tablo.Application.Services
                                         });
                                     }
                                 }
+
                                 await _context.SaveChangesAsync(cancellationToken);
                                 await txn.CommitAsync(cancellationToken);
                             }
-                            catch
+                            catch (Exception ex)
                             {
                                 await txn.RollbackAsync(cancellationToken);
+                                
+                                // Check if this is a PostgreSQL serialization failure (SQLSTATE 40001)
+                                // This happens when our explicit UPDATE lock detects a concurrent checkout
+                                if (ex.GetType().Name == "PostgresException" && ex.GetType().GetProperty("SqlState")?.GetValue(ex) as string == "40001")
+                                {
+                                    throw new DomainException("Due to high demand, some items in your order were just reserved by another customer. Please review your cart and try again.");
+                                }
                                 throw;
                             }
                         });
@@ -423,7 +447,7 @@ namespace Tablo.Application.Services
 
             var order = await CreateOrderInternalAsync(restaurantId, tableId, request.Items, request.IdempotencyToken, request.CustomerName, request.CustomerPhone, cancellationToken);
  
-            return MapPublicResponse(order, restaurantName, tableNumber);
+            return await MapPublicResponseAsync(order, restaurantName, tableNumber, cancellationToken);
         }
 
         public async Task<PublicOrderResponse> GetPublicOrderAsync(string publicOrderToken, CancellationToken cancellationToken = default)
@@ -440,7 +464,7 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Order not found.");
             }
 
-            return MapPublicResponse(order, order.Restaurant.Name, order.Table?.TableNumber);
+            return await MapPublicResponseAsync(order, order.Restaurant.Name, order.Table?.TableNumber, cancellationToken);
         }
 
         public async Task<Guid> GetOrderIdByPublicTokenAsync(string publicOrderToken, CancellationToken cancellationToken = default)
@@ -457,8 +481,14 @@ namespace Tablo.Application.Services
             return order.Id;
         }
 
-        private PublicOrderResponse MapPublicResponse(Order order, string restaurantName, string? tableNumber)
+        private async Task<PublicOrderResponse> MapPublicResponseAsync(Order order, string restaurantName, string? tableNumber, CancellationToken cancellationToken)
         {
+            var maxExpiry = await _context.StockReservations
+                .Where(r => r.OrderId == order.Id)
+                .OrderByDescending(r => r.ExpiresAtUtc)
+                .Select(r => (DateTime?)r.ExpiresAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+
             return new PublicOrderResponse(
                 order.OrderNumber,
                 restaurantName,
@@ -474,7 +504,8 @@ namespace Tablo.Application.Services
                 order.PublicOrderToken,
                 order.CustomerName,
                 order.CustomerPhone,
-                OrderId: order.Id
+                OrderId: order.Id,
+                ReservationExpiresAtUtc: maxExpiry
             );
         }
 

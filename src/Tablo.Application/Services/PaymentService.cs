@@ -135,12 +135,48 @@ namespace Tablo.Application.Services
 
             if (webhookEvent.IsSuccess)
             {
-                payment.Order.MarkPaid();
+                // Validate reservations before accepting payment
+                var reservations = await _context.StockReservations
+                    .IgnoreQueryFilters()
+                    .Where(r => r.OrderId == payment.OrderId)
+                    .ToListAsync(cancellationToken);
+
+                if (reservations.Any(r => r.ExpiresAtUtc <= DateTime.UtcNow))
+                {
+                    payment.Order.MarkPaymentFailed();
+                    payment.FailureReason = "Reservation expired before payment completed. Requires refund.";
+                    payment.Status = PaymentStatus.Failed;
+                }
+                else
+                {
+                    payment.Order.MarkPaid();
+                    payment.Status = PaymentStatus.Paid;
+
+                    if (reservations.Any())
+                    {
+                        var menuItems = await _context.MenuItems
+                            .IgnoreQueryFilters()
+                            .Where(m => reservations.Select(r => r.MenuItemId).Contains(m.Id))
+                            .ToListAsync(cancellationToken);
+
+                        foreach (var reservation in reservations)
+                        {
+                            var menuItem = menuItems.FirstOrDefault(m => m.Id == reservation.MenuItemId);
+                            if (menuItem != null && menuItem.StockTrackingEnabled && menuItem.StockQuantity.HasValue)
+                            {
+                                menuItem.StockQuantity -= reservation.Quantity;
+                            }
+                        }
+                        
+                        _context.StockReservations.RemoveRange(reservations);
+                    }
+                }
             }
             else
             {
                 payment.Order.MarkPaymentFailed();
                 payment.FailureReason = webhookEvent.ErrorMessage ?? "Gateway reported transaction failure.";
+                payment.Status = PaymentStatus.Failed;
             }
 
             payment.LastModifiedUtc = DateTime.UtcNow;
@@ -225,14 +261,24 @@ namespace Tablo.Application.Services
                 throw new DomainException("Payment signature verification failed. Payment could not be confirmed.");
             }
 
-            // Mark order as Paid
-            order.MarkPaid();
-
-            // Handle inventory: decrement stock and remove reservations
+            // Handle inventory: check expiration, decrement stock, and remove reservations
             var reservations = await _context.StockReservations
                 .IgnoreQueryFilters()
                 .Where(r => r.OrderId == order.Id)
                 .ToListAsync(cancellationToken);
+
+            if (reservations.Any(r => r.ExpiresAtUtc <= DateTime.UtcNow))
+            {
+                order.MarkPaymentFailed();
+                payment.Status = PaymentStatus.Failed;
+                payment.FailureReason = "Reservation expired before payment completed. Requires refund.";
+                await _context.SaveChangesAsync(cancellationToken);
+                
+                throw new DomainException("Payment arrived after reservation expiration. Payment cannot be accepted and requires a refund.");
+            }
+
+            // Mark order as Paid
+            order.MarkPaid();
 
             if (reservations.Any())
             {

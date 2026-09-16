@@ -33,6 +33,11 @@ namespace Tablo.Api.Controllers.v1
         [HttpPost("intent")]
         public async Task<ActionResult<ApiResponse<PaymentIntentResponse>>> CreateIntent([FromBody] CreatePaymentIntentRequest request)
         {
+            if (request == null)
+            {
+                return BadRequest(ApiResponse<PaymentIntentResponse>.Failure("Invalid request body."));
+            }
+
             if (string.IsNullOrWhiteSpace(request.Gateway))
             {
                 return BadRequest(ApiResponse<PaymentIntentResponse>.Failure("Gateway name is required."));

@@ -79,6 +79,7 @@ export interface PublicOrderResponse {
   customerPhone?: string;
   /** Internal order ID (Guid) — needed for payment intent creation. */
   orderId?: string;
+  reservationExpiresAtUtc?: string;
 }
 
 export async function fetchPublicMenu(qrToken: string): Promise<ApiResponse<PublicMenuResponse>> {

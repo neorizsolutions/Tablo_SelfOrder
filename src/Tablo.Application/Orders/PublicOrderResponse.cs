@@ -21,6 +21,7 @@ namespace Tablo.Application.Orders
         // OrderId is included so the frontend can call the payment intent endpoint.
         // This is a Guid — it is NOT a security concern since the endpoint requires the
         // customer to hold the matching publicOrderToken to access order details.
-        Guid? OrderId = null
+        Guid? OrderId = null,
+        DateTime? ReservationExpiresAtUtc = null
     );
 }

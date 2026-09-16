@@ -83,19 +83,19 @@ export default function MenuPage() {
 
   if (loading) {
     return (
-      <div className="mp-loading">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 text-neutral-400 gap-4">
         <div className="mp-spinner" />
-        <p>Loading menu…</p>
+        <p className="animate-pulse">Loading menu…</p>
       </div>
     );
   }
 
   if (error || !menu) {
     return (
-      <div className="mp-error">
-        <div className="mp-error-icon">⚠️</div>
-        <h2>Oops!</h2>
-        <p>{error ?? 'Something went wrong.'}</p>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 text-neutral-400 p-6 text-center">
+        <div className="text-5xl mb-4">⚠️</div>
+        <h2 className="text-2xl font-bold text-neutral-100 mb-2">Oops!</h2>
+        <p className="max-w-xs">{error ?? 'Something went wrong.'}</p>
       </div>
     );
   }
@@ -103,93 +103,132 @@ export default function MenuPage() {
   return (
     <div className="mp-root">
       {/* Header */}
-      <header className="mp-header">
-        <div className="mp-header-bg" />
-        <div className="mp-header-content">
+      <header className="relative pt-8 pb-6 px-5 bg-gradient-to-b from-neutral-900 to-neutral-950 border-b border-neutral-800 shadow-sm z-10">
+        <div className="flex items-center gap-4 relative z-10">
           {menu.restaurantLogo && (
-            <img src={menu.restaurantLogo} alt="Logo" className="mp-logo" />
+            <img src={menu.restaurantLogo} alt="Logo" className="w-14 h-14 rounded-2xl object-cover border border-neutral-700 shadow-lg" />
           )}
-          <div>
-            <h1 className="mp-restaurant-name">{menu.restaurantName}</h1>
+          <div className="flex flex-col justify-center">
+            <h1 className="text-xl font-extrabold text-neutral-50 tracking-tight leading-tight">{menu.restaurantName}</h1>
             {menu.tableNumber && (
-              <p className="mp-table-tag">
-                <span className="mp-table-icon">🪑</span> Table {menu.tableNumber}
-              </p>
+              <div className="flex items-center gap-1.5 mt-1">
+                <span className="text-xs bg-amber-500/10 text-amber-500 font-semibold px-2 py-0.5 rounded-full border border-amber-500/20">
+                  Table {menu.tableNumber}
+                </span>
+              </div>
             )}
           </div>
         </div>
       </header>
 
       {/* Category Nav */}
-      <nav className="mp-cat-nav">
-        {menu.categories.map(cat => (
-          <button
-            key={cat.id}
-            className={`mp-cat-btn${activeCategory === cat.id ? ' active' : ''}`}
-            onClick={() => scrollToCategory(cat.id)}
-          >
-            {cat.name}
-          </button>
-        ))}
+      <nav className="sticky top-0 z-40 bg-neutral-950/95 backdrop-blur-md border-b border-neutral-800 shadow-sm">
+        <div className="flex gap-2 px-5 py-3 overflow-x-auto hide-scrollbar scroll-smooth">
+          {menu.categories.map(cat => (
+            <button
+              key={cat.id}
+              className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${
+                activeCategory === cat.id
+                  ? 'bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20'
+                  : 'bg-neutral-900 text-neutral-400 border border-neutral-800 hover:text-neutral-200'
+              }`}
+              onClick={() => scrollToCategory(cat.id)}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
       </nav>
 
       {/* Menu Items */}
-      <main className="mp-main">
+      <main className="px-5 max-w-2xl mx-auto">
         {menu.categories.map((cat: PublicMenuCategoryResponse) => (
           <section
             key={cat.id}
-            className="mp-category-section"
+            className="mp-category-section py-6 border-b border-neutral-800/50 last:border-0"
             ref={el => { categoryRefs.current[cat.id] = el; }}
           >
-            <h2 className="mp-category-title">{cat.name}</h2>
-            {cat.description && <p className="mp-category-desc">{cat.description}</p>}
-            <div className="mp-items-grid">
-              {cat.items.map(item => {
-                const qty = getItemQty(item.id);
-                return (
-                  <div key={item.id} className="mp-item-card">
-                    {item.image && (
-                      <div className="mp-item-img-wrap">
-                        <img src={item.image} alt={item.name} className="mp-item-img" />
-                      </div>
-                    )}
-                    <div className="mp-item-body">
-                      <div className="mp-item-info">
-                        <h3 className="mp-item-name">{item.name}</h3>
-                        {item.description && (
-                          <p className="mp-item-desc">{item.description}</p>
-                        )}
-                        <p className="mp-item-price">
-                          {menu.currency} {item.price.toFixed(2)}
-                        </p>
-                      </div>
-                      <div className="mp-item-controls">
-                        {qty === 0 ? (
-                          item.stockTrackingEnabled && item.stockQuantity !== null && item.stockQuantity <= 0 ? (
-                            <span className="mp-qty-num text-rose-500 font-bold px-3 py-1 bg-rose-500/10 rounded-lg">Sold Out</span>
-                          ) : (
+            <h2 className="text-xl font-bold text-neutral-100 mb-1 tracking-tight">{cat.name}</h2>
+            {cat.description && <p className="text-sm text-neutral-500 mb-4">{cat.description}</p>}
+            
+            <div className="flex flex-col gap-4 mt-4">
+              {(() => {
+                const availableItems = cat.items.filter(i => !i.stockTrackingEnabled || i.stockQuantity === null || i.stockQuantity > 0);
+                const soldOutItems = cat.items.filter(i => i.stockTrackingEnabled && i.stockQuantity !== null && i.stockQuantity <= 0);
+
+                const renderItem = (item: PublicMenuItemResponse, isSoldOut: boolean) => {
+                  const qty = getItemQty(item.id);
+                  const isLowStock = !isSoldOut && item.stockTrackingEnabled && item.stockQuantity !== null && item.lowStockThreshold !== null && item.stockQuantity <= item.lowStockThreshold;
+
+                  return (
+                    <div key={item.id} className={`flex gap-4 p-4 rounded-2xl bg-neutral-900/50 border border-neutral-800/60 transition-all ${isSoldOut ? 'mp-item-card-sold-out' : 'hover:border-neutral-700 hover:bg-neutral-900'}`}>
+                      {item.image && (
+                        <div className="w-24 h-24 flex-shrink-0 rounded-xl overflow-hidden bg-neutral-800 border border-neutral-700/50">
+                          <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                        </div>
+                      )}
+                      
+                      <div className="flex flex-col flex-1 justify-between py-0.5">
+                        <div>
+                          <div className="flex justify-between items-start gap-2">
+                            <h3 className="font-semibold text-neutral-200 leading-snug">{item.name}</h3>
+                            {isLowStock && (
+                              <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded whitespace-nowrap">
+                                Only {item.stockQuantity} left
+                              </span>
+                            )}
+                          </div>
+                          {item.description && (
+                            <p className="text-xs text-neutral-400 mt-1 line-clamp-2 leading-relaxed">{item.description}</p>
+                          )}
+                        </div>
+                        
+                        <div className="flex justify-between items-center mt-3">
+                          <p className="font-bold text-neutral-100">
+                            {menu.currency} {item.price.toFixed(2)}
+                          </p>
+                          
+                          {isSoldOut ? (
+                            <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider bg-neutral-800 px-2 py-1 rounded">Sold Out</span>
+                          ) : qty === 0 ? (
                             <button
-                              className="mp-add-btn"
+                              className="px-4 py-1.5 bg-amber-500 text-neutral-950 text-sm font-bold rounded-full shadow-sm shadow-amber-500/20 active:scale-95 transition-transform"
                               onClick={() => handleAddClick(item)}
                             >
-                              + ADD
+                              ADD
                             </button>
-                          )
-                        ) : (
-                          <div className="mp-qty-control">
-                            <span className="mp-qty-num text-amber-500 font-bold px-3 py-1 bg-amber-500/10 rounded-lg">{qty} added</span>
-                            <button
-                              className="mp-qty-btn bg-amber-500 text-slate-950 ml-2 disabled:opacity-50"
-                              disabled={item.stockTrackingEnabled && item.stockQuantity !== null && qty >= item.stockQuantity}
-                              onClick={() => handleAddClick(item)}
-                            >+</button>
-                          </div>
-                        )}
+                          ) : (
+                            <div className="flex items-center gap-3 bg-neutral-800/80 border border-amber-500/30 rounded-full px-2 py-1">
+                              <span className="text-sm font-bold text-amber-500 pl-2">{qty}</span>
+                              <button
+                                className="w-6 h-6 flex items-center justify-center bg-amber-500 text-neutral-950 rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
+                                disabled={item.stockTrackingEnabled && item.stockQuantity !== null && qty >= item.stockQuantity}
+                                onClick={() => handleAddClick(item)}
+                              >
+                                +
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  );
+                };
+
+                return (
+                  <>
+                    {availableItems.map(item => renderItem(item, false))}
+                    {soldOutItems.length > 0 && (
+                      <div className="mt-4 pt-4 border-t border-neutral-800/50">
+                        <h4 className="text-xs font-bold text-neutral-500 uppercase tracking-wider mb-3 pl-1">Currently Unavailable</h4>
+                        <div className="flex flex-col gap-3">
+                          {soldOutItems.map(item => renderItem(item, true))}
+                        </div>
+                      </div>
+                    )}
+                  </>
                 );
-              })}
+              })()}
             </div>
           </section>
         ))}
@@ -197,55 +236,75 @@ export default function MenuPage() {
 
       {/* Cart Drawer */}
       {showCart && (
-        <div className="mp-cart-overlay" onClick={() => setShowCart(false)}>
-          <div className="mp-cart-drawer" onClick={e => e.stopPropagation()}>
-            <div className="mp-cart-header">
-              <h3>Your Order</h3>
-              <button className="mp-cart-close" onClick={() => setShowCart(false)}>✕</button>
+        <div className="mp-cart-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center sm:justify-center" onClick={() => setShowCart(false)}>
+          <div className="mp-cart-drawer w-full max-w-md bg-neutral-900 border border-neutral-800 sm:rounded-3xl rounded-t-3xl p-5 max-h-[85vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-5 pb-4 border-b border-neutral-800">
+              <h3 className="text-xl font-bold text-neutral-100 tracking-tight">Your Order</h3>
+              <button className="w-8 h-8 flex items-center justify-center rounded-full bg-neutral-800 text-neutral-400 hover:text-neutral-200 transition-colors" onClick={() => setShowCart(false)}>✕</button>
             </div>
-            <div className="mp-cart-items">
+            
+            <div className="flex-1 overflow-y-auto hide-scrollbar space-y-4">
               {items.length === 0 ? (
-                <p className="mp-cart-empty">Your cart is empty</p>
+                <div className="py-10 text-center text-neutral-500">
+                  <span className="text-4xl block mb-2">🍽️</span>
+                  <p>Your cart is empty</p>
+                </div>
               ) : (
                 items.map(i => (
-                  <div key={i.cartItemId} className="mp-cart-item flex-col items-start gap-2">
-                    <div className="mp-cart-item-info w-full flex justify-between items-center">
-                      <span className="mp-cart-item-name font-bold">{i.name}</span>
-                      <span className="mp-cart-item-price text-amber-400">{menu.currency} {(i.price * i.quantity).toFixed(2)}</span>
-                    </div>
-                    {i.selectedModifiers.length > 0 && (
-                      <div className="text-[10px] text-slate-400 flex flex-wrap gap-1">
-                        {i.selectedModifiers.map(m => (
-                          <span key={m.id} className="bg-slate-800 px-1.5 py-0.5 rounded">+{m.name}</span>
-                        ))}
+                  <div key={i.cartItemId} className="flex gap-3 p-3 rounded-2xl bg-neutral-950/50 border border-neutral-800">
+                    {/* Item Image */}
+                    {i.image ? (
+                      <img src={i.image} alt={i.name} className="w-16 h-16 rounded-xl object-cover border border-neutral-700/50 flex-shrink-0 bg-neutral-800" />
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl border border-neutral-700/50 flex-shrink-0 bg-neutral-800 flex items-center justify-center">
+                        <span className="text-xl">🍽️</span>
                       </div>
                     )}
-                    <div className="mp-qty-control mp-qty-sm self-end">
-                      <button className="mp-qty-btn" onClick={() => removeItem(i.cartItemId)}>−</button>
-                      <span className="mp-qty-num">{i.quantity}</span>
-                      <button 
-                        className="mp-qty-btn disabled:opacity-50" 
-                        disabled={(() => {
-                          const itemDef = menu.categories.flatMap(c => c.items).find(x => x.id === i.id);
-                          return itemDef?.stockTrackingEnabled && itemDef?.stockQuantity !== null && getItemQty(i.id) >= itemDef.stockQuantity;
-                        })()}
-                        onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}
-                      >
-                        +
-                      </button>
+                    
+                    {/* Item Details */}
+                    <div className="flex flex-col flex-1 justify-between min-w-0">
+                      <div className="flex justify-between items-start gap-2">
+                        <span className="font-semibold text-neutral-200 truncate">{i.name}</span>
+                        <span className="font-bold text-amber-500 whitespace-nowrap">{menu.currency} {(i.price * i.quantity).toFixed(2)}</span>
+                      </div>
+                      {i.selectedModifiers.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {i.selectedModifiers.map(m => (
+                            <span key={m.id} className="text-[10px] font-medium text-neutral-400 bg-neutral-800 px-1.5 py-0.5 rounded border border-neutral-700/50">+{m.name}</span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-4 self-end mt-2 bg-neutral-800 rounded-full px-1 py-1">
+                        <button className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors" onClick={() => removeItem(i.cartItemId)}>−</button>
+                        <span className="font-bold text-sm w-4 text-center">{i.quantity}</span>
+                        <button 
+                          className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-300" 
+                          disabled={(() => {
+                            const itemDef = menu.categories.flatMap(c => c.items).find(x => x.id === i.id);
+                            return itemDef?.stockTrackingEnabled && itemDef?.stockQuantity !== null && getItemQty(i.id) >= itemDef.stockQuantity;
+                          })()}
+                          onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))
               )}
             </div>
+            
             {items.length > 0 && (
-              <div className="mp-cart-footer">
-                <div className="mp-cart-subtotal">
+              <div className="pt-5 mt-4 border-t border-neutral-800">
+                <div className="flex justify-between items-center mb-1 text-neutral-200 font-bold text-lg">
                   <span>Subtotal</span>
                   <span>{menu.currency} {subtotal.toFixed(2)}</span>
                 </div>
-                <p className="mp-cart-tax-note">* Taxes & charges calculated at checkout</p>
-                <button className="mp-checkout-btn" onClick={handleCheckout}>
+                <p className="text-xs text-neutral-500 mb-5">* Taxes & charges calculated at checkout</p>
+                <button 
+                  className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-bold text-lg rounded-2xl shadow-lg shadow-amber-500/20 active:scale-[0.98] transition-all" 
+                  onClick={handleCheckout}
+                >
                   Proceed to Checkout →
                 </button>
               </div>
@@ -256,41 +315,48 @@ export default function MenuPage() {
 
       {/* Sticky Cart Bar */}
       {totalItems > 0 && !showCart && !selectedItemForModal && (
-        <button className="mp-cart-bar" onClick={() => setShowCart(true)}>
-          <span className="mp-cart-bar-count">{totalItems} item{totalItems > 1 ? 's' : ''}</span>
-          <span>View Cart</span>
-          <span className="mp-cart-bar-price">{menu.currency} {subtotal.toFixed(2)}</span>
-        </button>
+        <div className="fixed bottom-6 inset-x-0 flex justify-center px-4 z-40">
+          <button 
+            className="w-full max-w-sm flex items-center justify-between px-5 py-3.5 bg-neutral-900 border border-neutral-700 rounded-full shadow-2xl shadow-black/50 active:scale-95 transition-transform"
+            onClick={() => setShowCart(true)}
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center bg-amber-500 text-neutral-950 font-bold text-sm w-7 h-7 rounded-full">{totalItems}</span>
+              <span className="text-neutral-100 font-medium text-sm">View Cart</span>
+            </div>
+            <span className="font-bold text-amber-500">{menu.currency} {subtotal.toFixed(2)}</span>
+          </button>
+        </div>
       )}
 
       {/* Add Modifier Modal */}
       {selectedItemForModal && (
-        <div className="mp-cart-overlay z-50" onClick={() => setSelectedItemForModal(null)}>
-          <div className="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-6 w-full max-w-md absolute bottom-0 sm:relative shadow-2xl animate-in slide-in-from-bottom" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-slate-100">Customize {selectedItemForModal.name}</h3>
-              <button className="text-slate-400 hover:text-slate-200 text-xl leading-none" onClick={() => setSelectedItemForModal(null)}>✕</button>
+        <div className="mp-cart-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center" onClick={() => setSelectedItemForModal(null)}>
+          <div className="mp-cart-drawer w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <h3 className="text-xl font-bold text-neutral-100 tracking-tight">Customize</h3>
+                <p className="text-sm text-neutral-400 mt-0.5">{selectedItemForModal.name}</p>
+              </div>
+              <button className="w-8 h-8 flex items-center justify-center rounded-full bg-neutral-800 text-neutral-400 hover:text-neutral-200" onClick={() => setSelectedItemForModal(null)}>✕</button>
             </div>
             
-            <div className="space-y-2 mb-6 max-h-[50vh] overflow-y-auto">
+            <div className="space-y-3 mb-8 max-h-[50vh] overflow-y-auto hide-scrollbar">
               {selectedItemForModal.modifiers?.map(mod => (
-                <label key={mod.id} className="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-950/50 hover:bg-slate-800 cursor-pointer transition-colors">
-                  <div className="flex items-center gap-3">
-                    <input 
-                      type="checkbox" 
-                      className="w-5 h-5 rounded accent-amber-500" 
-                      checked={selectedModifiers.has(mod.id)}
-                      onChange={() => toggleModifier(mod.id)}
-                    />
-                    <span className="text-sm text-slate-200">{mod.name}</span>
+                <label key={mod.id} className="flex items-center justify-between p-4 rounded-2xl border border-neutral-800 bg-neutral-950/50 hover:bg-neutral-800/80 cursor-pointer transition-colors group" onClick={(e) => { e.preventDefault(); toggleModifier(mod.id); }}>
+                  <div className="flex items-center gap-4">
+                    <div className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${selectedModifiers.has(mod.id) ? 'bg-amber-500 border-amber-500' : 'border-neutral-600 group-hover:border-neutral-500'}`}>
+                      {selectedModifiers.has(mod.id) && <span className="text-neutral-950 text-xs font-bold leading-none">✓</span>}
+                    </div>
+                    <span className="font-medium text-neutral-200">{mod.name}</span>
                   </div>
-                  <span className="text-xs font-semibold text-amber-500">+{menu.currency} {mod.price.toFixed(2)}</span>
+                  <span className="text-sm font-bold text-amber-500">+{menu.currency} {mod.price.toFixed(2)}</span>
                 </label>
               ))}
             </div>
 
             <button 
-              className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl transition-colors shadow-lg shadow-amber-500/20"
+              className="w-full py-4 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-lg rounded-2xl transition-colors shadow-lg shadow-amber-500/20 active:scale-[0.98]"
               onClick={handleModalAddToCart}
             >
               Add to Order

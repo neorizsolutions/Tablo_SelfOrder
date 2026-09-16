@@ -314,14 +314,29 @@ export const adminApi = {
   },
 
   // ── Restaurant Profile ───────────────────────────────────────────────────
-  async getProfile(): Promise<ApiResponse<RestaurantProfile>> {
+  async  getProfile(): Promise<ApiResponse<RestaurantProfile>> {
     return apiClient<RestaurantProfile>('/restaurants/me');
   },
 
-  async updateProfile(payload: { name: string; address?: string; phone?: string; logo?: string }): Promise<ApiResponse<RestaurantProfile>> {
+  updateProfile(data: Partial<RestaurantProfile>): Promise<ApiResponse<RestaurantProfile>> {
     return apiClient<RestaurantProfile>('/restaurants/me', {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(data),
+    });
+  },
+
+  uploadProfileLogo(file: File): Promise<ApiResponse<RestaurantProfile>> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient<RestaurantProfile>('/restaurants/me/logo', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  removeProfileLogo(): Promise<ApiResponse<RestaurantProfile>> {
+    return apiClient<RestaurantProfile>('/restaurants/me/logo', {
+      method: 'DELETE',
     });
   },
 

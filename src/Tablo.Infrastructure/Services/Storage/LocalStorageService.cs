@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Tablo.Application.Common.Interfaces;
+using Microsoft.AspNetCore.Http;
 
 namespace Tablo.Infrastructure.Services.Storage
 {
@@ -12,10 +13,12 @@ namespace Tablo.Infrastructure.Services.Storage
     {
         private readonly string _localPath;
         private readonly ILogger<LocalStorageService> _logger;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public LocalStorageService(IConfiguration configuration, ILogger<LocalStorageService> logger)
+        public LocalStorageService(IConfiguration configuration, ILogger<LocalStorageService> logger, IHttpContextAccessor httpContextAccessor)
         {
             _logger = logger;
+            _httpContextAccessor = httpContextAccessor;
             var localPathSetting = configuration["Storage:LocalPath"] ?? "uploads/s3-simulator";
             // Make the path relative to the solution directory (two levels up from src/Tablo.Api in typical execution)
             _localPath = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "..", localPathSetting));
@@ -82,6 +85,13 @@ namespace Tablo.Infrastructure.Services.Storage
             if (objectKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || objectKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || objectKey.StartsWith("/"))
             {
                 return Task.FromResult(objectKey);
+            }
+
+            var request = _httpContextAccessor.HttpContext?.Request;
+            if (request != null)
+            {
+                var baseUrl = $"{request.Scheme}://{request.Host.Value}";
+                return Task.FromResult($"{baseUrl}/local-s3/{objectKey}");
             }
 
             return Task.FromResult($"/local-s3/{objectKey}");

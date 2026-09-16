@@ -181,5 +181,60 @@ namespace Tablo.IntegrationTests
             // Since this test doesn't mock razorpay, I will skip the success scan part or just check the 400 rejection for unpaid.
             // Wait! EndToEndWorkflowTests.cs has Razorpay webhook simulation!
         }
+
+        [Fact]
+        public async Task ConcurrentCustomerOrdering_ShouldPreventOverselling()
+        {
+            // Arrange
+            var client = _factory.CreateClient();
+            var suffix = Guid.NewGuid().ToString().Substring(0, 8);
+            var owner = await OnboardOwnerAsync(client, suffix);
+
+            var ownerClient = _factory.CreateClient();
+            ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
+
+            var updateSettingsReq = new UpdateRestaurantSettingsRequest("INR", "UTC", true, true, 10m, false, 0m);
+            var setSettingsResp = await ownerClient.PutAsJsonAsync("/api/v1/settings", updateSettingsReq);
+            setSettingsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            var settingsResult = await setSettingsResp.Content.ReadFromJsonAsync<ApiResponse<RestaurantSettingsResponse>>();
+            var qrToken = settingsResult!.Data!.QrToken;
+
+            var cat = (await (await ownerClient.PostAsJsonAsync("/api/v1/menu/categories", new CreateMenuCategoryRequest("Desserts"))).Content.ReadFromJsonAsync<ApiResponse<MenuCategoryResponse>>())!.Data!;
+            var item = (await (await ownerClient.PostAsJsonAsync("/api/v1/menu/items", new CreateMenuItemRequest(cat.Id, "Pazham Pori", null, 20m, null, true, true, 0, true, 6, 2))).Content.ReadFromJsonAsync<ApiResponse<MenuItemResponse>>())!.Data!;
+
+            var reqA = new CreatePublicOrderRequest(qrToken, new[] { new CreateOrderItemRequest(item.Id, 5) });
+            var reqB = new CreatePublicOrderRequest(qrToken, new[] { new CreateOrderItemRequest(item.Id, 6) });
+
+            var publicClient = _factory.CreateClient();
+
+            // Act - Fire both requests concurrently
+            var taskA = publicClient.PostAsJsonAsync("/api/v1/public/orders", reqA);
+            var taskB = publicClient.PostAsJsonAsync("/api/v1/public/orders", reqB);
+
+            var responses = await Task.WhenAll(taskA, taskB);
+            var respA = responses[0];
+            var respB = responses[1];
+
+            // Assert - One MUST fail with BadRequest
+            var contentA = await respA.Content.ReadAsStringAsync();
+            var contentB = await respB.Content.ReadAsStringAsync();
+            Console.WriteLine($"RespA: {respA.StatusCode} - {contentA}");
+            Console.WriteLine($"RespB: {respB.StatusCode} - {contentB}");
+
+            var successCount = (respA.IsSuccessStatusCode ? 1 : 0) + (respB.IsSuccessStatusCode ? 1 : 0);
+            var badRequestCount = (respA.StatusCode == HttpStatusCode.BadRequest ? 1 : 0) + (respB.StatusCode == HttpStatusCode.BadRequest ? 1 : 0);
+            
+            successCount.Should().Be(1, $"Expected exactly 1 success. A: {respA.StatusCode}, B: {respB.StatusCode}");
+            badRequestCount.Should().Be(1, $"Expected exactly 1 bad request. A: {respA.StatusCode}, B: {respB.StatusCode}");
+
+            // Verify final remaining stock after reservations
+            var getMenuRes = await publicClient.GetAsync($"/api/v1/public/menu/{qrToken}");
+            getMenuRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var menuResponse = (await getMenuRes.Content.ReadFromJsonAsync<ApiResponse<PublicMenuResponse>>())!.Data!;
+            var publicItem = menuResponse.Categories.SelectMany(c => c.Items).First(i => i.Id == item.Id);
+
+            // If Customer A wins, 5 items are reserved (1 left). If Customer B wins, 6 items are reserved (0 left).
+            publicItem.StockQuantity.Should().Match(val => val == 0 || val == 1, "Available stock should reflect active reservations and depends on which concurrent request won the race.");
+        }
     }
 }

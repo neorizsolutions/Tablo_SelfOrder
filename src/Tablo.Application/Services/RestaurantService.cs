@@ -14,11 +14,13 @@ namespace Tablo.Application.Services
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
+        private readonly IStorageService _storageService;
 
-        public RestaurantService(IApplicationDbContext context, ICurrentTenant currentTenant)
+        public RestaurantService(IApplicationDbContext context, ICurrentTenant currentTenant, IStorageService storageService)
         {
             _context = context;
             _currentTenant = currentTenant;
+            _storageService = storageService;
         }
 
         private Guid GetRequiredTenantId()
@@ -41,12 +43,14 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Restaurant profile not found.");
             }
 
+            var logoUrl = await GetImageUrlAsync(restaurant.Logo);
+
             return new RestaurantResponse(
                 restaurant.Id,
                 restaurant.Name,
                 restaurant.Address,
                 restaurant.Phone,
-                restaurant.Logo
+                logoUrl
             );
         }
 
@@ -64,17 +68,24 @@ namespace Tablo.Application.Services
             restaurant.Name = request.Name;
             restaurant.Address = request.Address;
             restaurant.Phone = request.Phone;
-            restaurant.Logo = request.Logo;
+            
+            if (request.Logo != null)
+            {
+                restaurant.Logo = request.Logo;
+            }
+            
             restaurant.LastModifiedUtc = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(cancellationToken);
+
+            var logoUrl = await GetImageUrlAsync(restaurant.Logo);
 
             return new RestaurantResponse(
                 restaurant.Id,
                 restaurant.Name,
                 restaurant.Address,
                 restaurant.Phone,
-                restaurant.Logo
+                logoUrl
             );
         }
 
@@ -158,6 +169,134 @@ namespace Tablo.Application.Services
                 PaymentConfigured: !string.IsNullOrWhiteSpace(settings.PaymentApiKey) && !string.IsNullOrWhiteSpace(settings.PaymentApiSecret),
                 PaymentProvider: settings.PaymentProvider
             );
+        }
+
+        public async Task<RestaurantResponse> UploadRestaurantLogoAsync(System.IO.Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var restaurant = await _context.Restaurants
+                .FirstOrDefaultAsync(r => r.Id == tenantId, cancellationToken);
+
+            if (restaurant == null)
+            {
+                throw new KeyNotFoundException("Restaurant profile not found.");
+            }
+
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            var extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant();
+            if (!System.Linq.Enumerable.Contains(allowedExtensions, extension))
+            {
+                throw new DomainException("Unsupported image format. Allowed formats are JPEG, PNG, WebP.");
+            }
+
+            if (fileStream.Length > 5 * 1024 * 1024)
+            {
+                throw new DomainException("Image size exceeds the 5MB limit.");
+            }
+
+            var uniqueFileName = $"{Guid.NewGuid():N}{extension}";
+            var prefix = $"restaurants/{tenantId}/profile";
+
+            var newImageUrl = await _storageService.UploadFileAsync(fileStream, uniqueFileName, contentType, prefix, cancellationToken);
+
+            var oldImageUrl = restaurant.Logo;
+            restaurant.Logo = newImageUrl;
+            restaurant.LastModifiedUtc = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            if (!string.IsNullOrEmpty(oldImageUrl))
+            {
+                try
+                {
+                    await _storageService.DeleteFileAsync(oldImageUrl, cancellationToken);
+                }
+                catch (Exception)
+                {
+                    // Log failure but don't fail the request since DB is updated
+                }
+            }
+
+            var logoUrl = await GetImageUrlAsync(restaurant.Logo);
+
+            return new RestaurantResponse(
+                restaurant.Id,
+                restaurant.Name,
+                restaurant.Address,
+                restaurant.Phone,
+                logoUrl
+            );
+        }
+
+        public async Task<RestaurantResponse> RemoveRestaurantLogoAsync(CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var restaurant = await _context.Restaurants
+                .FirstOrDefaultAsync(r => r.Id == tenantId, cancellationToken);
+
+            if (restaurant == null)
+            {
+                throw new KeyNotFoundException("Restaurant profile not found.");
+            }
+
+            var oldImageUrl = restaurant.Logo;
+
+            var logoUrl = await GetImageUrlAsync(restaurant.Logo);
+
+            if (string.IsNullOrEmpty(oldImageUrl))
+            {
+                return new RestaurantResponse(
+                    restaurant.Id,
+                    restaurant.Name,
+                    restaurant.Address,
+                    restaurant.Phone,
+                    logoUrl
+                );
+            }
+
+            restaurant.Logo = null;
+            restaurant.LastModifiedUtc = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await _storageService.DeleteFileAsync(oldImageUrl, cancellationToken);
+            }
+            catch (Exception)
+            {
+                // Log failure but don't fail the request
+            }
+
+            logoUrl = await GetImageUrlAsync(restaurant.Logo);
+
+            return new RestaurantResponse(
+                restaurant.Id,
+                restaurant.Name,
+                restaurant.Address,
+                restaurant.Phone,
+                logoUrl
+            );
+        }
+
+        private async Task<string?> GetImageUrlAsync(string? imageKey)
+        {
+            if (string.IsNullOrEmpty(imageKey))
+            {
+                return null;
+            }
+
+            if (imageKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || imageKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return imageKey;
+            }
+
+            if (imageKey.StartsWith("/"))
+            {
+                return imageKey;
+            }
+
+            return await _storageService.GetPresignedUrlAsync(imageKey, TimeSpan.FromHours(1));
         }
     }
 }

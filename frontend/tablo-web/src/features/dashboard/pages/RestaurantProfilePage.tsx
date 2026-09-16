@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
 import { adminApi } from '../../../services/api/adminApi';
@@ -8,12 +8,15 @@ import {
   RefreshCw,
   Building2,
   Phone,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Upload,
+  Trash2
 } from 'lucide-react';
 
 export const RestaurantProfilePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Form State
@@ -21,6 +24,8 @@ export const RestaurantProfilePage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [logo, setLogo] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadProfile = async () => {
     setLoading(true);
@@ -56,8 +61,7 @@ export const RestaurantProfilePage: React.FC = () => {
       const res = await adminApi.updateProfile({
         name,
         phone,
-        address,
-        logo
+        address
       });
 
       if (res.succeeded && res.data) {
@@ -73,6 +77,48 @@ export const RestaurantProfilePage: React.FC = () => {
     }
   };
 
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingLogo(true);
+    setError(null);
+    try {
+      const res = await adminApi.uploadProfileLogo(file);
+      if (res.succeeded && res.data) {
+        setLogo(res.data.logo || '');
+      } else {
+        setError(res.message ?? 'Failed to upload logo.');
+      }
+    } catch (err) {
+      console.error(err);
+      setError('An error occurred during logo upload.');
+    } finally {
+      setUploadingLogo(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    if (!confirm('Are you sure you want to remove the restaurant logo?')) return;
+    
+    setUploadingLogo(true);
+    setError(null);
+    try {
+      const res = await adminApi.removeProfileLogo();
+      if (res.succeeded && res.data) {
+        setLogo('');
+      } else {
+        setError(res.message ?? 'Failed to remove logo.');
+      }
+    } catch (err) {
+      console.error(err);
+      setError('An error occurred while removing logo.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   return (
     <AppShell title="Restaurant Profile">
       <div className="space-y-6">
@@ -83,7 +129,7 @@ export const RestaurantProfilePage: React.FC = () => {
           </div>
           <button
             onClick={loadProfile}
-            disabled={loading || saving}
+            disabled={loading || saving || uploadingLogo}
             className="p-2 bg-slate-950/60 hover:bg-slate-850 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -155,23 +201,10 @@ export const RestaurantProfilePage: React.FC = () => {
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1.5">
-                        <ImageIcon className="w-3.5 h-3.5" /> Logo URL
-                      </label>
-                      <input
-                        type="url"
-                        value={logo}
-                        onChange={e => setLogo(e.target.value)}
-                        className="w-full p-2.5 bg-slate-900 text-slate-200 text-sm border border-slate-800 rounded-xl focus:outline-none focus:border-amber-500 transition-colors font-mono"
-                        placeholder="https://example.com/logo.png"
-                      />
-                    </div>
-
                     <button
                       type="submit"
                       disabled={saving}
-                      className="w-full mt-4 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/10"
+                      className="w-full mt-4 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/10 disabled:opacity-50"
                     >
                       <Save className="w-4 h-4" /> {saving ? 'Saving changes...' : 'Save Profile'}
                     </button>
@@ -185,13 +218,18 @@ export const RestaurantProfilePage: React.FC = () => {
               <Card className="bg-slate-950/40 border-slate-800/85 h-full">
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
-                    <ImageIcon className="w-5 h-5 text-amber-500" /> Branding Preview
+                    <ImageIcon className="w-5 h-5 text-amber-500" /> Branding & Logo
                   </CardTitle>
                   <CardDescription>How your logo appears to customers</CardDescription>
                 </CardHeader>
-                <CardContent className="flex flex-col items-center justify-center py-8">
-                  {logo ? (
-                    <div className="bg-white p-4 rounded-2xl shadow-xl border border-slate-200 max-w-full">
+                <CardContent className="flex flex-col items-center justify-center py-6">
+                  {uploadingLogo ? (
+                    <div className="w-32 h-32 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center justify-center text-amber-500">
+                      <RefreshCw className="w-6 h-6 animate-spin mb-2" />
+                      <span className="text-xs text-slate-400">Uploading...</span>
+                    </div>
+                  ) : logo ? (
+                    <div className="bg-white p-4 rounded-2xl shadow-xl border border-slate-200 max-w-full relative group">
                       <img 
                         src={logo} 
                         alt="Restaurant Logo" 
@@ -202,12 +240,44 @@ export const RestaurantProfilePage: React.FC = () => {
                       />
                     </div>
                   ) : (
-                    <div className="w-32 h-32 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-500 text-xs text-center p-4">
-                      No logo provided
+                    <div className="w-32 h-32 rounded-2xl bg-slate-900 border border-slate-800 border-dashed flex flex-col items-center justify-center text-slate-500 p-4">
+                      <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
+                      <span className="text-xs text-center">No logo provided</span>
                     </div>
                   )}
-                  <p className="text-xs text-slate-400 mt-6 text-center">
-                    Provide a square image URL for best results on the customer menu and receipts.
+
+                  <div className="flex gap-3 mt-6 w-full">
+                    <button
+                      type="button"
+                      disabled={uploadingLogo}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                    >
+                      <Upload className="w-4 h-4" /> {logo ? 'Change' : 'Upload'}
+                    </button>
+                    {logo && (
+                      <button
+                        type="button"
+                        disabled={uploadingLogo}
+                        onClick={handleRemoveLogo}
+                        className="py-2 px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleUploadLogo}
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                  />
+
+                  <p className="text-xs text-slate-500 mt-5 text-center leading-relaxed">
+                    Max size 5MB. JPG, PNG, WEBP.
+                    <br />
+                    Use a square transparent background for best results.
                   </p>
                 </CardContent>
               </Card>
