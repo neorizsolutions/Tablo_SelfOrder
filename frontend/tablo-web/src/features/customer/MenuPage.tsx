@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchPublicMenu } from '../../services/api';
+import { fetchPublicMenu, createPublicOrder } from '../../services/api';
 import type { PublicMenuResponse, PublicMenuCategoryResponse, PublicMenuItemResponse } from '../../services/api';
 import { useCart } from '../../hooks/useCart';
 import './MenuPage.css';
@@ -17,7 +17,12 @@ export default function MenuPage() {
   const [selectedModifiers, setSelectedModifiers] = useState<Set<string>>(new Set());
   const categoryRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  const { items, addItem, removeItem, subtotal, totalItems } = useCart(qrToken);
+  const { items, addItem, removeItem, subtotal, totalItems, idempotencyToken } = useCart(qrToken);
+
+  const [customerName, setCustomerName] = useState(() => localStorage.getItem('tablo_customer_name') || '');
+  const [customerPhone, setCustomerPhone] = useState(() => localStorage.getItem('tablo_customer_phone') || '');
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!qrToken) return;
@@ -76,10 +81,46 @@ export default function MenuPage() {
     setSelectedModifiers(next);
   }
 
-  function handleCheckout() {
-    setShowCart(false);
-    navigate(`/order/checkout/${qrToken}`);
-  }
+  const handleCheckout = async () => {
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setCheckoutError('Please provide your name and phone number.');
+      return;
+    }
+    if (!qrToken) return;
+    
+    localStorage.setItem('tablo_customer_name', customerName.trim());
+    localStorage.setItem('tablo_customer_phone', customerPhone.trim());
+    
+    setIsPlacingOrder(true);
+    setCheckoutError(null);
+    
+    try {
+      const res = await createPublicOrder(
+        qrToken,
+        items.map(i => ({ 
+          menuItemId: i.id, 
+          quantity: i.quantity,
+          modifierIds: i.selectedModifiers?.map(m => m.id) || [] 
+        })),
+        customerName.trim(),
+        customerPhone.trim(),
+        idempotencyToken
+      );
+
+      if (!res.succeeded || !res.data) {
+        setCheckoutError(res.message ?? 'Failed to reserve items. Please try again.');
+        setIsPlacingOrder(false);
+        return;
+      }
+
+      const order = res.data;
+      navigate(`/order/checkout/${qrToken}/${order.publicOrderToken}`);
+    } catch (e: any) {
+      setCheckoutError(e.message || 'An unexpected error occurred.');
+    } finally {
+      setIsPlacingOrder(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -295,17 +336,56 @@ export default function MenuPage() {
             </div>
             
             {items.length > 0 && (
-              <div className="pt-5 mt-4 border-t border-neutral-800">
+              <div className="pt-5 mt-4 border-t border-neutral-800 space-y-4">
+                
+                {/* Customer Details Form inside Cart */}
+                <div className="bg-neutral-950 p-4 rounded-2xl border border-neutral-800">
+                  <h4 className="text-sm font-bold text-neutral-400 mb-3 uppercase tracking-wider">Your Details</h4>
+                  <div className="space-y-3">
+                    <div>
+                      <input 
+                        type="text" 
+                        value={customerName} 
+                        onChange={e => setCustomerName(e.target.value)} 
+                        placeholder="Name"
+                        className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-3 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all"
+                      />
+                    </div>
+                    <div>
+                      <input 
+                        type="tel" 
+                        value={customerPhone} 
+                        onChange={e => setCustomerPhone(e.target.value)} 
+                        placeholder="Phone Number"
+                        className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-3 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all"
+                      />
+                    </div>
+                    {checkoutError && (
+                      <div className="text-red-400 text-sm bg-red-400/10 p-2 rounded-lg border border-red-500/20">
+                        {checkoutError}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="flex justify-between items-center mb-1 text-neutral-200 font-bold text-lg">
                   <span>Subtotal</span>
                   <span>{menu.currency} {subtotal.toFixed(2)}</span>
                 </div>
                 <p className="text-xs text-neutral-500 mb-5">* Taxes & charges calculated at checkout</p>
                 <button 
-                  className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-bold text-lg rounded-2xl shadow-lg shadow-amber-500/20 active:scale-[0.98] transition-all" 
+                  disabled={isPlacingOrder}
+                  className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-bold text-lg rounded-2xl shadow-lg shadow-amber-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center" 
                   onClick={handleCheckout}
                 >
-                  Proceed to Checkout →
+                  {isPlacingOrder ? (
+                    <span className="flex items-center gap-2">
+                      <span className="w-5 h-5 border-2 border-neutral-950/30 border-t-neutral-950 rounded-full animate-spin"></span>
+                      Reserving...
+                    </span>
+                  ) : (
+                    'Proceed to Checkout →'
+                  )}
                 </button>
               </div>
             )}

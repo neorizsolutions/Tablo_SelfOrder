@@ -2,12 +2,11 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   fetchPublicMenu,
-  createPublicOrder,
+  fetchPublicOrder,
   createPaymentIntent,
   verifyPayment,
 } from '../../services/api';
-import type { PublicMenuResponse } from '../../services/api';
-import { useCart } from '../../hooks/useCart';
+import type { PublicMenuResponse, PublicOrderResponse } from '../../services/api';
 import './CheckoutPage.css';
 
 // Razorpay browser SDK types
@@ -68,33 +67,40 @@ type CheckoutState =
   | 'error';
 
 export default function CheckoutPage() {
-  const { qrToken } = useParams<{ qrToken: string }>();
+  const { qrToken, publicOrderToken } = useParams<{ qrToken: string, publicOrderToken: string }>();
   const navigate = useNavigate();
   const [menu, setMenu] = useState<PublicMenuResponse | null>(null);
+  const [orderData, setOrderData] = useState<PublicOrderResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<CheckoutState>('details');
   const [error, setError] = useState<string | null>(null);
-  const { items, clearCart, subtotal } = useCart(qrToken);
 
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-
-  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
-  const [pendingOrderToken, setPendingOrderToken] = useState<string | null>(null);
   const [reservationExpiry, setReservationExpiry] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!qrToken) return;
-    fetchPublicMenu(qrToken).then(res => {
-      if (res.succeeded && res.data) setMenu(res.data);
+    if (!qrToken || !publicOrderToken) {
+      navigate(`/menu/${qrToken}`);
+      return;
+    }
+    Promise.all([
+      fetchPublicMenu(qrToken),
+      fetchPublicOrder(publicOrderToken)
+    ]).then(([menuRes, orderRes]) => {
+      if (menuRes.succeeded && menuRes.data) {
+        setMenu(menuRes.data);
+      }
+      if (orderRes.succeeded && orderRes.data) {
+        setOrderData(orderRes.data);
+        if (orderRes.data.reservationExpiresAtUtc) {
+          setReservationExpiry(orderRes.data.reservationExpiresAtUtc);
+        }
+      } else {
+        navigate(`/menu/${qrToken}`);
+      }
       setLoading(false);
     });
-  }, [qrToken]);
-
-  useEffect(() => {
-    if (!loading && items.length === 0 && state !== 'success') navigate(`/menu/${qrToken}`);
-  }, [loading, items, qrToken, navigate, state]);
+  }, [qrToken, publicOrderToken, navigate]);
 
   useEffect(() => { loadRazorpayScript(); }, []);
 
@@ -153,8 +159,8 @@ export default function CheckoutPage() {
       description: `Order Payment`,
       order_id: intent.razorpayOrderId,
       prefill: {
-        name: customerName,
-        contact: customerPhone,
+        name: orderData?.customerName || '',
+        contact: orderData?.customerPhone || '',
       },
       theme: { color: '#f59e0b' },
       modal: {
@@ -175,7 +181,9 @@ export default function CheckoutPage() {
 
         if (verifyRes.succeeded && verifyRes.data?.isVerified) {
           setState('success');
-          clearCart();
+          // Clear cart manually since we don't have useCart here
+          localStorage.removeItem('tablo_cart');
+          localStorage.removeItem('tablo_cart_idempotency');
           navigate(`/order/success/${orderToken}`);
         } else {
           setError(verifyRes.message ?? 'Payment verification failed. Please contact support with your payment reference.');
@@ -189,56 +197,16 @@ export default function CheckoutPage() {
   }
 
   async function handlePlaceAndPay() {
-    if (!customerName.trim() || !customerPhone.trim()) {
-      setError('Please provide your name and phone number to complete the order.');
+    if (!orderData?.orderId || !publicOrderToken) return;
+
+    if (timeLeft === 0) {
+      setState('expired');
       return;
     }
-    if (!qrToken || state === 'placing') return;
 
     setState('placing');
     setError(null);
-
-    if (pendingOrderId && pendingOrderToken) {
-      if (timeLeft === 0) {
-        setState('expired');
-        return;
-      }
-      await openRazorpayCheckout(pendingOrderId, pendingOrderToken);
-      return;
-    }
-
-    const res = await createPublicOrder(
-      qrToken,
-      items.map(i => ({ 
-        menuItemId: i.id, 
-        quantity: i.quantity,
-        modifierIds: i.selectedModifiers?.map(m => m.id) || [] 
-      })),
-      customerName,
-      customerPhone
-    );
-
-    if (!res.succeeded || !res.data) {
-      setError(res.message ?? 'Failed to place order. Please try again.');
-      setState('error');
-      return;
-    }
-
-    const order = res.data;
-    if (!order.orderId) {
-      setError('Order was created but internal ID was missing. Please try again.');
-      setState('error');
-      return;
-    }
-
-    setPendingOrderId(order.orderId.toString());
-    setPendingOrderToken(order.publicOrderToken);
-    
-    if (order.reservationExpiresAtUtc) {
-      setReservationExpiry(order.reservationExpiresAtUtc);
-    }
-
-    await openRazorpayCheckout(order.orderId.toString(), order.publicOrderToken);
+    await openRazorpayCheckout(orderData.orderId.toString(), publicOrderToken);
   }
 
   async function retryPayment() {
@@ -246,10 +214,8 @@ export default function CheckoutPage() {
       setState('expired');
       return;
     }
-    if (pendingOrderId && pendingOrderToken) {
-      await openRazorpayCheckout(pendingOrderId, pendingOrderToken);
-    } else {
-      await handlePlaceAndPay();
+    if (orderData?.orderId && publicOrderToken) {
+      await openRazorpayCheckout(orderData.orderId.toString(), publicOrderToken);
     }
   }
 
@@ -263,7 +229,6 @@ export default function CheckoutPage() {
   }
 
   const currency = menu?.currency ?? '';
-  const isTimeCritical = timeLeft !== null && timeLeft < 60 && timeLeft > 0;
 
   return (
     <div className="cp-root pt-6 px-4 pb-24 max-w-lg mx-auto">
@@ -287,14 +252,26 @@ export default function CheckoutPage() {
 
       {/* Reservation Timer Banner */}
       {reservationExpiry && timeLeft !== null && timeLeft > 0 && state !== 'success' && state !== 'expired' && (
-        <div className={`flex items-center gap-3 p-4 rounded-2xl mb-6 border transition-colors ${isTimeCritical ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-amber-500/10 border-amber-500/30 text-amber-500'}`}>
+        <div className={`flex items-center gap-3 p-4 rounded-2xl mb-6 border transition-colors ${
+          timeLeft <= 10 
+            ? 'bg-red-600/20 border-red-500 text-red-400 animate-pulse' 
+            : timeLeft <= 60 
+              ? 'bg-red-500/10 border-red-500/30 text-red-400' 
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-500'
+        }`}>
           <span className="text-xl animate-pulse">⏳</span>
           <div className="flex flex-col">
-            <span className="text-xs font-bold uppercase tracking-wider mb-0.5">Items Reserved</span>
+            <span className="text-xs font-bold uppercase tracking-wider mb-0.5">
+              {timeLeft <= 60 ? 'Reservation expiring soon' : 'Items Reserved'}
+            </span>
             <span className="text-sm font-medium text-neutral-300">
-              Complete payment within <strong className={`font-bold ${isTimeCritical ? 'text-red-400' : 'text-amber-500'}`}>
-                {Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}
-              </strong>
+              {timeLeft <= 60 
+                ? <>Your items will be released in <strong className={timeLeft <= 10 ? 'text-red-400 font-extrabold text-lg' : 'text-red-400 font-bold'}>{Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}</strong> if payment is not completed.</>
+                : <span className="flex flex-col gap-0.5">
+                    <span>Your selected items are reserved for <strong className="font-bold text-amber-500">{Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}</strong>.</span>
+                    <span>Complete your payment before the timer expires.</span>
+                  </span>
+              }
             </span>
           </div>
         </div>
@@ -307,70 +284,39 @@ export default function CheckoutPage() {
         <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-lg">
           <h2 className="text-sm font-bold text-neutral-500 uppercase tracking-wider mb-4">Your Items</h2>
           <div className="flex flex-col gap-4">
-            {items.map(item => (
-              <div key={item.cartItemId} className="flex flex-col gap-1">
+            {orderData?.items.map((item, idx) => (
+              <div key={idx} className="flex flex-col gap-1">
                 <div className="flex justify-between items-start">
                   <div className="flex gap-3">
                     <span className="font-bold text-neutral-400">{item.quantity}×</span>
-                    <span className="font-semibold text-neutral-200">{item.name}</span>
+                    <span className="font-semibold text-neutral-200">{item.itemName}</span>
                   </div>
-                  <span className="font-bold text-neutral-100">{currency} {(item.price * item.quantity).toFixed(2)}</span>
+                  <span className="font-bold text-neutral-100">{currency} {item.lineTotal.toFixed(2)}</span>
                 </div>
-                {item.selectedModifiers && item.selectedModifiers.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pl-7 mt-1">
-                    {item.selectedModifiers.map(m => (
-                      <span key={m.id} className="text-[10px] font-medium text-neutral-400 bg-neutral-950 px-1.5 py-0.5 rounded border border-neutral-800">+{m.name}</span>
-                    ))}
-                  </div>
-                )}
               </div>
             ))}
           </div>
           
           <div className="mt-5 pt-4 border-t border-neutral-800">
             <div className="flex justify-between items-center text-sm font-semibold text-neutral-400 mb-2">
-              <span>Subtotal (est.)</span>
-              <span>{currency} {subtotal.toFixed(2)}</span>
+              <span>Subtotal</span>
+              <span>{currency} {orderData?.subtotal.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between items-center text-sm font-semibold text-neutral-500 mb-4">
-              <span>Taxes & Charges</span>
-              <span>Calculated by server</span>
-            </div>
-            <p className="text-xs text-neutral-500 border-l-2 border-amber-500 pl-2 leading-relaxed">
-              Final totals including taxes & service charges will be calculated on the server.
-            </p>
-          </div>
-        </div>
-
-        {/* Customer Details */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-lg">
-          <h2 className="text-sm font-bold text-neutral-500 uppercase tracking-wider mb-4">Your Details</h2>
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="customerName" className="text-xs font-bold text-neutral-400 ml-1">Name</label>
-              <input
-                id="customerName"
-                type="text"
-                className="w-full bg-neutral-950 border border-neutral-800 text-neutral-100 px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-shadow"
-                placeholder="e.g. John Doe"
-                value={customerName}
-                onChange={e => setCustomerName(e.target.value)}
-                disabled={state !== 'details' && state !== 'error' && state !== 'cancelled'}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="customerPhone" className="text-xs font-bold text-neutral-400 ml-1">Phone Number</label>
-              <input
-                id="customerPhone"
-                type="tel"
-                className="w-full bg-neutral-950 border border-neutral-800 text-neutral-100 px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-shadow"
-                placeholder="e.g. +91 98765 43210"
-                value={customerPhone}
-                onChange={e => setCustomerPhone(e.target.value)}
-                disabled={state !== 'details' && state !== 'error' && state !== 'cancelled'}
-                required
-              />
+            {orderData?.tax ? (
+              <div className="flex justify-between items-center text-sm font-semibold text-neutral-400 mb-2">
+                <span>Tax</span>
+                <span>{currency} {orderData.tax.toFixed(2)}</span>
+              </div>
+            ) : null}
+            {orderData?.serviceCharge ? (
+              <div className="flex justify-between items-center text-sm font-semibold text-neutral-400 mb-2">
+                <span>Service Charge</span>
+                <span>{currency} {orderData.serviceCharge.toFixed(2)}</span>
+              </div>
+            ) : null}
+            <div className="flex justify-between items-center text-lg font-bold text-neutral-100 mt-4 pt-4 border-t border-neutral-800">
+              <span>Total</span>
+              <span>{currency} {orderData?.total.toFixed(2)}</span>
             </div>
           </div>
         </div>
@@ -387,10 +333,26 @@ export default function CheckoutPage() {
             <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 text-2xl mb-1">
               ⚠️
             </div>
-            <h3 className="text-lg font-bold text-neutral-100">Reservation Expired</h3>
-            <p className="text-sm text-neutral-400 mb-2">
-              The 5-minute window has closed and your items have been released. Please return to the menu and re-add them.
+            <h3 className="text-xl font-bold text-neutral-100">Reservation Expired</h3>
+            <p className="text-sm text-neutral-400 mb-4">
+              Your reserved items have been released because payment was not completed within 5 minutes.
             </p>
+            
+            <div className="w-full bg-neutral-950 rounded-xl p-4 border border-neutral-800 mb-2">
+              <div className="text-xs font-bold text-neutral-500 uppercase tracking-wider mb-2 text-left">Released Items:</div>
+              <ul className="text-left space-y-1">
+                {orderData?.items.map((item, i) => (
+                  <li key={i} className="text-neutral-300 text-sm">
+                    • {item.itemName} × {item.quantity}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            
+            <p className="text-xs text-neutral-500 mb-4 italic">
+              These items are now available to other customers.
+            </p>
+            
             <button 
               className="w-full py-3.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold rounded-xl transition-colors"
               onClick={() => navigate(`/menu/${qrToken}`)}

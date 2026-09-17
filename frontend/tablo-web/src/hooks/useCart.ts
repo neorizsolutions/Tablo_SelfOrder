@@ -14,6 +14,7 @@ export interface CartItem {
 
 const CART_KEY = 'tablo_cart';
 const QR_KEY = 'tablo_qr_token';
+const IDEMPOTENCY_KEY = 'tablo_cart_idempotency';
 
 function loadCart(): CartItem[] {
   try {
@@ -33,11 +34,27 @@ export function useCart(qrToken?: string) {
     const savedQr = localStorage.getItem(QR_KEY);
     if (qrToken && savedQr !== qrToken) {
       localStorage.removeItem(CART_KEY);
+      localStorage.removeItem(IDEMPOTENCY_KEY);
       localStorage.setItem(QR_KEY, qrToken);
       return [];
     }
     return loadCart();
   });
+
+  const [idempotencyToken, setIdempotencyToken] = useState<string>(() => {
+    const saved = localStorage.getItem(IDEMPOTENCY_KEY);
+    if (saved) return saved;
+    const newToken = crypto.randomUUID();
+    localStorage.setItem(IDEMPOTENCY_KEY, newToken);
+    return newToken;
+  });
+
+  const refreshIdempotencyToken = () => {
+    const newToken = crypto.randomUUID();
+    setIdempotencyToken(newToken);
+    localStorage.setItem(IDEMPOTENCY_KEY, newToken);
+    return newToken;
+  };
 
   useEffect(() => {
     saveCart(items);
@@ -57,6 +74,7 @@ export function useCart(qrToken?: string) {
       }
       return [...prev, { ...item, cartItemId, price, quantity: 1 }];
     });
+    refreshIdempotencyToken();
   }
 
   function removeItem(cartItemId: string) {
@@ -67,15 +85,17 @@ export function useCart(qrToken?: string) {
       }
       return prev.filter(i => i.cartItemId !== cartItemId);
     });
+    refreshIdempotencyToken();
   }
 
   function clearCart() {
     setItems([]);
     localStorage.removeItem(CART_KEY);
+    refreshIdempotencyToken();
   }
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
-  return { items, addItem, removeItem, clearCart, subtotal, totalItems };
+  return { items, addItem, removeItem, clearCart, subtotal, totalItems, idempotencyToken, refreshIdempotencyToken };
 }

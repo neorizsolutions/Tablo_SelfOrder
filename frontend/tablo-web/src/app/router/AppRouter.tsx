@@ -31,7 +31,7 @@ export const AppRouter: React.FC = () => {
         <Routes>
           {/* ── Customer Public Ordering Flow ──────────────────────── */}
           <Route path="/menu/:qrToken" element={<MenuPage />} />
-          <Route path="/order/checkout/:qrToken" element={<CheckoutPage />} />
+          <Route path="/order/checkout/:qrToken/:publicOrderToken" element={<CheckoutPage />} />
           {/* Payment success page — end of customer journey */}
           <Route path="/order/success/:publicOrderToken" element={<PaymentSuccessPage />} />
           {/* Legacy tracking route redirect → success (in case of bookmarked links) */}
