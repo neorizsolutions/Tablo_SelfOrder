@@ -122,15 +122,15 @@ export const RestaurantProfilePage: React.FC = () => {
   return (
     <AppShell title="Restaurant Profile">
       <div className="space-y-6">
-        <div className="bg-slate-900/60 p-4 border border-slate-800 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4 select-none">
+        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4 select-none">
           <div>
-            <h2 className="text-sm font-bold text-slate-200">Business Profile</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Manage your restaurant identity, contact details, and branding.</p>
+            <h2 className="text-sm font-bold text-gray-900">Business Profile</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Manage your restaurant identity, contact details, and branding.</p>
           </div>
           <button
             onClick={loadProfile}
             disabled={loading || saving || uploadingLogo}
-            className="p-2 bg-slate-950/60 hover:bg-slate-850 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer disabled:opacity-50"
+            className="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200 text-gray-500 hover:text-gray-900 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -143,18 +143,18 @@ export const RestaurantProfilePage: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="text-center py-12 text-slate-500 text-sm">
-            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-amber-500" />
+          <div className="text-center py-12 text-gray-400 text-sm">
+            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-green-600" />
             Loading profile...
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
               <form onSubmit={handleSubmit}>
-                <Card className="bg-slate-950/40 border-slate-800/85">
+                <Card className="bg-gray-50 border-gray-200/85">
                   <CardHeader>
                     <CardTitle className="text-base flex items-center gap-2">
-                      <Store className="w-5 h-5 text-amber-500" /> Identity & Contact
+                      <Store className="w-5 h-5 text-green-600" /> Identity & Contact
                     </CardTitle>
                     <CardDescription>
                       These details appear on your public menu and customer receipts.
@@ -162,7 +162,7 @@ export const RestaurantProfilePage: React.FC = () => {
                   </CardHeader>
                   <CardContent className="space-y-5">
                     <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1.5">
+                      <label className="text-[10px] uppercase font-bold text-gray-400 flex items-center gap-1.5">
                         <Store className="w-3.5 h-3.5" /> Restaurant Name
                       </label>
                       <input
@@ -170,33 +170,33 @@ export const RestaurantProfilePage: React.FC = () => {
                         required
                         value={name}
                         onChange={e => setName(e.target.value)}
-                        className="w-full p-2.5 bg-slate-900 text-slate-200 text-sm border border-slate-800 rounded-xl focus:outline-none focus:border-amber-500 transition-colors"
+                        className="w-full p-2.5 bg-white text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600 transition-colors"
                         placeholder="e.g. The Rustic Cafe"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1.5">
+                      <label className="text-[10px] uppercase font-bold text-gray-400 flex items-center gap-1.5">
                         <Phone className="w-3.5 h-3.5" /> Contact Phone
                       </label>
                       <input
                         type="tel"
                         value={phone}
                         onChange={e => setPhone(e.target.value)}
-                        className="w-full p-2.5 bg-slate-900 text-slate-200 text-sm border border-slate-800 rounded-xl focus:outline-none focus:border-amber-500 transition-colors"
+                        className="w-full p-2.5 bg-white text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600 transition-colors"
                         placeholder="e.g. +91 98765 43210"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1.5">
+                      <label className="text-[10px] uppercase font-bold text-gray-400 flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5" /> Physical Address
                       </label>
                       <textarea
                         rows={3}
                         value={address}
                         onChange={e => setAddress(e.target.value)}
-                        className="w-full p-2.5 bg-slate-900 text-slate-200 text-sm border border-slate-800 rounded-xl focus:outline-none focus:border-amber-500 transition-colors resize-none"
+                        className="w-full p-2.5 bg-white text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600 transition-colors resize-none"
                         placeholder="e.g. 123 Main Street, Bangalore..."
                       />
                     </div>
@@ -204,7 +204,7 @@ export const RestaurantProfilePage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="w-full mt-4 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/10 disabled:opacity-50"
+                      className="w-full mt-4 py-3 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-green-500/10 disabled:opacity-50"
                     >
                       <Save className="w-4 h-4" /> {saving ? 'Saving changes...' : 'Save Profile'}
                     </button>
@@ -215,18 +215,18 @@ export const RestaurantProfilePage: React.FC = () => {
 
             {/* Logo Preview Column */}
             <div>
-              <Card className="bg-slate-950/40 border-slate-800/85 h-full">
+              <Card className="bg-gray-50 border-gray-200/85 h-full">
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
-                    <ImageIcon className="w-5 h-5 text-amber-500" /> Branding & Logo
+                    <ImageIcon className="w-5 h-5 text-green-600" /> Branding & Logo
                   </CardTitle>
                   <CardDescription>How your logo appears to customers</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col items-center justify-center py-6">
                   {uploadingLogo ? (
-                    <div className="w-32 h-32 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center justify-center text-amber-500">
+                    <div className="w-32 h-32 rounded-2xl bg-white border border-gray-200 flex flex-col items-center justify-center text-green-600">
                       <RefreshCw className="w-6 h-6 animate-spin mb-2" />
-                      <span className="text-xs text-slate-400">Uploading...</span>
+                      <span className="text-xs text-gray-500">Uploading...</span>
                     </div>
                   ) : logo ? (
                     <div className="bg-white p-4 rounded-2xl shadow-xl border border-slate-200 max-w-full relative group">
@@ -240,7 +240,7 @@ export const RestaurantProfilePage: React.FC = () => {
                       />
                     </div>
                   ) : (
-                    <div className="w-32 h-32 rounded-2xl bg-slate-900 border border-slate-800 border-dashed flex flex-col items-center justify-center text-slate-500 p-4">
+                    <div className="w-32 h-32 rounded-2xl bg-white border border-gray-200 border-dashed flex flex-col items-center justify-center text-gray-400 p-4">
                       <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
                       <span className="text-xs text-center">No logo provided</span>
                     </div>
@@ -251,7 +251,7 @@ export const RestaurantProfilePage: React.FC = () => {
                       type="button"
                       disabled={uploadingLogo}
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                      className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-900 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                     >
                       <Upload className="w-4 h-4" /> {logo ? 'Change' : 'Upload'}
                     </button>
@@ -274,7 +274,7 @@ export const RestaurantProfilePage: React.FC = () => {
                     className="hidden"
                   />
 
-                  <p className="text-xs text-slate-500 mt-5 text-center leading-relaxed">
+                  <p className="text-xs text-gray-400 mt-5 text-center leading-relaxed">
                     Max size 5MB. JPG, PNG, WEBP.
                     <br />
                     Use a square transparent background for best results.

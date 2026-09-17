@@ -395,21 +395,21 @@ export const MenuManagementPage: React.FC = () => {
     <AppShell title="Menu Editor">
       <div className="space-y-6">
         {/* Controls Block */}
-        <div className="bg-slate-900/60 p-4 border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 select-none">
+        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 select-none">
           <div>
-            <h2 className="text-sm font-bold text-slate-200">Menu & Catalog Manager</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Organize categories, create food items, and edit pricing structures.</p>
+            <h2 className="text-sm font-bold text-gray-900">Menu & Catalog Manager</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Organize categories, create food items, and edit pricing structures.</p>
           </div>
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <button
               onClick={() => { closeCategoryModal(); setShowCategoryModal(true); }}
-              className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-900 border border-gray-300 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
             >
               <FolderPlus className="w-4 h-4" /> Add Category
             </button>
             <button
               onClick={() => { closeItemModal(); setShowItemModal(true); }}
-              className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 text-xs font-black rounded-xl flex items-center gap-1.5 cursor-pointer shadow-lg shadow-amber-500/10"
+              className="px-3.5 py-1.5 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white text-xs font-black rounded-xl flex items-center gap-1.5 cursor-pointer shadow-lg shadow-green-500/10"
             >
               <Plus className="w-4 h-4" /> Add Food Item
             </button>
@@ -423,12 +423,12 @@ export const MenuManagementPage: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="text-center py-12 text-slate-500 text-sm">
-            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-amber-500" />
+          <div className="text-center py-12 text-gray-400 text-sm">
+            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-green-600" />
             Loading menu records...
           </div>
         ) : categories.length === 0 ? (
-          <div className="text-center py-16 bg-slate-900/20 border border-slate-900 rounded-2xl text-slate-500">
+          <div className="text-center py-16 bg-gray-50 border border-slate-900 rounded-2xl text-gray-400">
             <Utensils className="w-10 h-10 mx-auto mb-2.5 text-slate-650" />
             <p className="font-semibold text-sm">Menu is empty. Start by adding a category first.</p>
           </div>
@@ -436,26 +436,26 @@ export const MenuManagementPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Categories List Side Pane */}
             <div className="space-y-4">
-              <div className="border-b border-slate-850 pb-2">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Categories</h3>
+              <div className="border-b border-gray-200 pb-2">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Categories</h3>
               </div>
               <div className="space-y-2.5">
                 {categories.map(c => (
-                  <div key={c.id} className="flex justify-between items-center p-3 bg-slate-900/40 rounded-xl border border-slate-800/80">
+                  <div key={c.id} className="flex justify-between items-center p-3 bg-gray-50 rounded-xl border border-gray-200">
                     <div>
-                      <p className="text-sm font-semibold text-slate-200">{c.name}</p>
-                      <p className="text-[10px] text-slate-500">Order: {c.displayOrder}</p>
+                      <p className="text-sm font-semibold text-gray-900">{c.name}</p>
+                      <p className="text-[10px] text-gray-400">Order: {c.displayOrder}</p>
                     </div>
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => openEditCategory(c)}
-                        className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors cursor-pointer"
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDeleteCategory(c.id)}
-                        className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -467,33 +467,33 @@ export const MenuManagementPage: React.FC = () => {
 
             {/* Menu Items List Pane */}
             <div className="lg:col-span-2 space-y-6">
-              <div className="border-b border-slate-850 pb-2">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Catalog Items</h3>
+              <div className="border-b border-gray-200 pb-2">
+                <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Catalog Items</h3>
               </div>
 
               {categories.map(category => {
                 const catItems = items.filter(i => i.menuCategoryId === category.id);
                 return (
                   <div key={category.id} className="space-y-3">
-                    <h4 className="text-xs font-black text-amber-500 uppercase tracking-wider block">{category.name}</h4>
+                    <h4 className="text-xs font-black text-green-600 uppercase tracking-wider block">{category.name}</h4>
                     {catItems.length === 0 ? (
-                      <p className="text-xs text-slate-500 italic pl-1 pb-2">No food items added in this category.</p>
+                      <p className="text-xs text-gray-400 italic pl-1 pb-2">No food items added in this category.</p>
                     ) : (
                       <div className="space-y-2.5 pb-2">
                         {catItems.map(item => (
-                          <div key={item.id} className="flex flex-col p-3.5 bg-slate-900/60 rounded-xl border border-slate-800 text-sm">
+                          <div key={item.id} className="flex flex-col p-3.5 bg-gray-50 rounded-xl border border-gray-200 text-sm">
                             <div className="flex justify-between items-start">
                               <div className="flex items-center gap-3">
                                 {item.image ? (
-                                  <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover bg-slate-800" />
+                                  <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover bg-gray-100" />
                                 ) : (
-                                  <div className="w-12 h-12 rounded-lg bg-slate-800 flex items-center justify-center border border-slate-700">
+                                  <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-300">
                                     <Utensils className="w-5 h-5 text-slate-600" />
                                   </div>
                                 )}
                                 <div>
                                   <div className="flex items-center gap-2">
-                                    <span className="font-semibold text-slate-200">{item.name}</span>
+                                    <span className="font-semibold text-gray-900">{item.name}</span>
                                     {!item.isAvailable && (
                                       <Badge variant="rose" size="sm">Out of Stock</Badge>
                                     )}
@@ -502,30 +502,30 @@ export const MenuManagementPage: React.FC = () => {
                                     )}
                                   </div>
                                   {item.description && (
-                                    <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{item.description}</p>
+                                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{item.description}</p>
                                   )}
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
-                                <span className="font-bold text-slate-100 mr-2">₹{item.price.toFixed(2)}</span>
+                                <span className="font-bold text-gray-900 mr-2">₹{item.price.toFixed(2)}</span>
                                 <button
                                   title="Edit Item"
                                   onClick={() => openEditItem(item)}
-                                  className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <Edit className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   title="Manage Modifiers"
                                   onClick={() => openModifiersModal(item)}
-                                  className="p-1.5 text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-gray-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <ListPlus className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   title="Delete Item"
                                   onClick={() => handleDeleteItem(item.id)}
-                                  className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -534,9 +534,9 @@ export const MenuManagementPage: React.FC = () => {
                             
                             {/* Inline Modifiers preview (optional) */}
                             {(item.modifiers?.length || 0) > 0 && (
-                              <div className="mt-2 pt-2 border-t border-slate-800/50 flex flex-wrap gap-1.5">
+                              <div className="mt-2 pt-2 border-t border-gray-100 flex flex-wrap gap-1.5">
                                 {item.modifiers.map(mod => (
-                                  <span key={mod.id} className="text-[9px] bg-slate-800/80 text-slate-300 px-1.5 py-0.5 rounded uppercase font-semibold">
+                                  <span key={mod.id} className="text-[9px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded uppercase font-semibold">
                                     {mod.name} (+₹{mod.price.toFixed(2)})
                                   </span>
                                 ))}
@@ -555,53 +555,53 @@ export const MenuManagementPage: React.FC = () => {
 
         {/* Modal: Category */}
         {showCategoryModal && (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
+          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
+            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
               <button
                 onClick={closeCategoryModal}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-900 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
               <form onSubmit={handleAddCategorySubmit} className="p-6 space-y-4">
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
-                  <FolderPlus className="w-5 h-5 text-amber-500" /> {editingCategoryId ? 'Edit Menu Category' : 'Create Menu Category'}
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                  <FolderPlus className="w-5 h-5 text-green-600" /> {editingCategoryId ? 'Edit Menu Category' : 'Create Menu Category'}
                 </h3>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Category Name</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Category Name</label>
                   <input
                     type="text"
                     required
                     value={categoryName}
                     onChange={e => setCategoryName(e.target.value)}
                     placeholder="e.g. Desserts, Beverages"
-                    className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Description (Optional)</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Description (Optional)</label>
                   <input
                     type="text"
                     value={categoryDesc}
                     onChange={e => setCategoryDesc(e.target.value)}
                     placeholder="e.g. Sweet treats and cakes"
-                    className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Sort Order</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Sort Order</label>
                   <input
                     type="number"
                     value={categoryOrder}
                     onChange={e => setCategoryOrder(e.target.value)}
                     placeholder="1"
-                    className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-bold rounded-xl text-sm transition-all cursor-pointer"
+                  className="w-full py-2.5 bg-gradient-to-r from-green-600 to-green-700 text-white font-bold rounded-xl text-sm transition-all cursor-pointer"
                 >
                   {saving ? 'Saving...' : (editingCategoryId ? 'Update Category' : 'Create Category')}
                 </button>
@@ -612,25 +612,25 @@ export const MenuManagementPage: React.FC = () => {
 
         {/* Modal: Item */}
         {showItemModal && (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
+          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
+            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
               <button
                 onClick={closeItemModal}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-900 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
               <form onSubmit={handleAddItemSubmit} className="p-6 space-y-4">
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-amber-500" /> {editingItemId ? 'Edit Menu Item' : 'Create Menu Item'}
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-green-600" /> {editingItemId ? 'Edit Menu Item' : 'Create Menu Item'}
                 </h3>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Category</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Category</label>
                   <select
                     required
                     value={itemCategoryId}
                     onChange={e => setItemCategoryId(e.target.value)}
-                    className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                   >
                     <option value="">Select Category</option>
                     {categories.map(c => (
@@ -639,29 +639,29 @@ export const MenuManagementPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Item Name</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Item Name</label>
                   <input
                     type="text"
                     required
                     value={itemName}
                     onChange={e => setItemName(e.target.value)}
                     placeholder="e.g. Vanilla Milkshake"
-                    className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Description (Optional)</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Description (Optional)</label>
                   <input
                     type="text"
                     value={itemDesc}
                     onChange={e => setItemDesc(e.target.value)}
                     placeholder="e.g. Creamy vanilla bean scoop blended with fresh milk"
-                    className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Price (INR)</label>
+                    <label className="text-[10px] uppercase font-bold text-gray-400">Price (INR)</label>
                     <input
                       type="number"
                       step="0.01"
@@ -669,27 +669,27 @@ export const MenuManagementPage: React.FC = () => {
                       value={itemPrice}
                       onChange={e => setItemPrice(e.target.value)}
                       placeholder="250.00"
-                      className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                      className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Sort Order</label>
+                    <label className="text-[10px] uppercase font-bold text-gray-400">Sort Order</label>
                     <input
                       type="number"
                       value={itemOrder}
                       onChange={e => setItemOrder(e.target.value)}
                       placeholder="1"
-                      className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                      className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                     />
                   </div>
                 </div>
 
                 {/* Inventory & Stock Section */}
-                <div className="space-y-4 pt-2 border-t border-slate-800/50">
-                  <div className="flex items-center justify-between bg-slate-900/50 p-3 rounded-xl border border-slate-800/80">
+                <div className="space-y-4 pt-2 border-t border-gray-100">
+                  <div className="flex items-center justify-between bg-white/50 p-3 rounded-xl border border-gray-200">
                     <div>
-                      <label className="text-xs font-bold text-slate-200">Track Stock / Inventory</label>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Automatically mark as sold out when stock runs out.</p>
+                      <label className="text-xs font-bold text-gray-900">Track Stock / Inventory</label>
+                      <p className="text-[10px] text-gray-500 mt-0.5">Automatically mark as sold out when stock runs out.</p>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input
@@ -698,30 +698,30 @@ export const MenuManagementPage: React.FC = () => {
                         checked={stockTrackingEnabled}
                         onChange={e => setStockTrackingEnabled(e.target.checked)}
                       />
-                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                      <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-600"></div>
                     </label>
                   </div>
 
                   {stockTrackingEnabled && (
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-slate-500">Current Stock Quantity</label>
+                        <label className="text-[10px] uppercase font-bold text-gray-400">Current Stock Quantity</label>
                         <input
                           type="number"
                           value={stockQuantity}
                           onChange={e => setStockQuantity(e.target.value)}
                           placeholder="e.g. 50"
-                          className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                          className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-slate-500">Low Stock Alert at</label>
+                        <label className="text-[10px] uppercase font-bold text-gray-400">Low Stock Alert at</label>
                         <input
                           type="number"
                           value={lowStockThreshold}
                           onChange={e => setLowStockThreshold(e.target.value)}
                           placeholder="e.g. 10"
-                          className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                          className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                         />
                       </div>
                     </div>
@@ -730,14 +730,14 @@ export const MenuManagementPage: React.FC = () => {
 
                 {/* Image Section inside Edit Modal */}
                 {editingItemId && (
-                  <div className="space-y-2 pt-2 border-t border-slate-800/50">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Food Image</label>
-                    <div className="bg-slate-950/50 p-4 rounded-xl border border-slate-850 flex items-center justify-between">
+                  <div className="space-y-2 pt-2 border-t border-gray-100">
+                    <label className="text-[10px] uppercase font-bold text-gray-400">Food Image</label>
+                    <div className="bg-gray-50/50 p-4 rounded-xl border border-gray-200 flex items-center justify-between">
                       {itemImage ? (
                         <div className="flex items-center gap-4">
-                          <img src={itemImage} alt="Preview" className="w-16 h-16 rounded-lg object-cover bg-slate-800 border border-slate-700" />
+                          <img src={itemImage} alt="Preview" className="w-16 h-16 rounded-lg object-cover bg-gray-100 border border-gray-300" />
                           <div className="flex flex-col gap-1">
-                            <label className={`cursor-pointer text-xs font-bold ${uploadingImage ? 'text-slate-500' : 'text-blue-400 hover:text-blue-300'}`}>
+                            <label className={`cursor-pointer text-xs font-bold ${uploadingImage ? 'text-gray-400' : 'text-blue-400 hover:text-blue-300'}`}>
                               {uploadingImage ? 'Uploading...' : 'Replace Image'}
                               <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={handleUploadImage} disabled={uploadingImage} />
                             </label>
@@ -748,11 +748,11 @@ export const MenuManagementPage: React.FC = () => {
                         </div>
                       ) : (
                         <div className="flex items-center gap-4">
-                          <div className="w-16 h-16 rounded-lg bg-slate-800 flex items-center justify-center border border-slate-700 border-dashed">
+                          <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-300 border-dashed">
                             <ImageIcon className="w-6 h-6 text-slate-600" />
                           </div>
                           <div>
-                            <label className={`cursor-pointer px-3 py-1.5 ${uploadingImage ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'} text-xs font-bold rounded-lg border border-slate-700 transition-colors inline-flex items-center gap-1.5`}>
+                            <label className={`cursor-pointer px-3 py-1.5 ${uploadingImage ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-100 hover:bg-gray-200 text-gray-900'} text-xs font-bold rounded-lg border border-gray-300 transition-colors inline-flex items-center gap-1.5`}>
                               {uploadingImage ? 'Uploading...' : <><Upload className="w-3.5 h-3.5" /> Add Food Image</>}
                               <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={handleUploadImage} disabled={uploadingImage} />
                             </label>
@@ -763,13 +763,13 @@ export const MenuManagementPage: React.FC = () => {
                   </div>
                 )}
                 {!editingItemId && (
-                  <div className="space-y-2 pt-2 border-t border-slate-800/50">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Food Image</label>
-                    <p className="text-[10px] text-slate-500 mb-2 leading-tight">Image will be uploaded automatically after the item is created.</p>
-                    <div className="bg-slate-950/50 p-4 rounded-xl border border-slate-850 flex items-center justify-between">
+                  <div className="space-y-2 pt-2 border-t border-gray-100">
+                    <label className="text-[10px] uppercase font-bold text-gray-400">Food Image</label>
+                    <p className="text-[10px] text-gray-400 mb-2 leading-tight">Image will be uploaded automatically after the item is created.</p>
+                    <div className="bg-gray-50/50 p-4 rounded-xl border border-gray-200 flex items-center justify-between">
                       {newItemImageFile ? (
                         <div className="flex items-center gap-4">
-                          <img src={URL.createObjectURL(newItemImageFile)} alt="Preview" className="w-16 h-16 rounded-lg object-cover bg-slate-800 border border-slate-700" />
+                          <img src={URL.createObjectURL(newItemImageFile)} alt="Preview" className="w-16 h-16 rounded-lg object-cover bg-gray-100 border border-gray-300" />
                           <div className="flex flex-col gap-1">
                             <label className="cursor-pointer text-xs font-bold text-blue-400 hover:text-blue-300">
                               Change Image
@@ -787,11 +787,11 @@ export const MenuManagementPage: React.FC = () => {
                         </div>
                       ) : (
                         <div className="flex items-center gap-4">
-                          <div className="w-16 h-16 rounded-lg bg-slate-800 flex items-center justify-center border border-slate-700 border-dashed">
+                          <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-300 border-dashed">
                             <ImageIcon className="w-6 h-6 text-slate-600" />
                           </div>
                           <div>
-                            <label className="cursor-pointer px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-lg border border-slate-700 transition-colors inline-flex items-center gap-1.5">
+                            <label className="cursor-pointer px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-900 text-xs font-bold rounded-lg border border-gray-300 transition-colors inline-flex items-center gap-1.5">
                               <Upload className="w-3.5 h-3.5" /> Select Image
                               <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.webp" onChange={(e) => {
                                 if (e.target.files && e.target.files.length > 0) {
@@ -810,7 +810,7 @@ export const MenuManagementPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={saving || uploadingImage}
-                  className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-bold rounded-xl text-sm transition-all cursor-pointer disabled:opacity-70"
+                  className="w-full py-2.5 bg-gradient-to-r from-green-600 to-green-700 text-white font-bold rounded-xl text-sm transition-all cursor-pointer disabled:opacity-70"
                 >
                   {saving ? (uploadingImage ? 'Uploading Image...' : 'Saving...') : (editingItemId ? 'Update Item' : 'Create Item')}
                 </button>
@@ -821,15 +821,15 @@ export const MenuManagementPage: React.FC = () => {
 
         {/* Modal: Modifiers */}
         {showModifiersModal && selectedMenuItem && (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl flex flex-col max-h-[85vh]">
-              <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
-                  <ListPlus className="w-5 h-5 text-amber-500" /> Modifiers for {selectedMenuItem.name}
+          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
+            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl flex flex-col max-h-[85vh]">
+              <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-white/50">
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                  <ListPlus className="w-5 h-5 text-green-600" /> Modifiers for {selectedMenuItem.name}
                 </h3>
                 <button
                   onClick={() => setShowModifiersModal(false)}
-                  className="text-slate-400 hover:text-slate-200 cursor-pointer"
+                  className="text-gray-500 hover:text-gray-900 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -838,20 +838,20 @@ export const MenuManagementPage: React.FC = () => {
               <div className="p-6 overflow-y-auto space-y-6">
                 {/* Existing Modifiers */}
                 <div className="space-y-2">
-                  <h4 className="text-[10px] uppercase font-bold text-slate-500">Current Modifiers</h4>
+                  <h4 className="text-[10px] uppercase font-bold text-gray-400">Current Modifiers</h4>
                   {(!selectedMenuItem.modifiers || selectedMenuItem.modifiers.length === 0) ? (
-                    <p className="text-xs text-slate-500 italic py-2">No modifiers added yet.</p>
+                    <p className="text-xs text-gray-400 italic py-2">No modifiers added yet.</p>
                   ) : (
                     <div className="space-y-2">
                       {selectedMenuItem.modifiers.map(mod => (
-                        <div key={mod.id} className="flex justify-between items-center p-2.5 bg-slate-950 rounded-xl border border-slate-850">
+                        <div key={mod.id} className="flex justify-between items-center p-2.5 bg-gray-50 rounded-xl border border-gray-200">
                           <div>
-                            <span className="text-sm font-semibold text-slate-200 block">{mod.name}</span>
-                            <span className="text-xs font-bold text-slate-400">+₹{mod.price.toFixed(2)}</span>
+                            <span className="text-sm font-semibold text-gray-900 block">{mod.name}</span>
+                            <span className="text-xs font-bold text-gray-500">+₹{mod.price.toFixed(2)}</span>
                           </div>
                           <button
                             onClick={() => handleDeleteModifier(mod.id)}
-                            className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -862,8 +862,8 @@ export const MenuManagementPage: React.FC = () => {
                 </div>
 
                 {/* Add New Modifier Form */}
-                <form onSubmit={handleAddModifier} className="bg-slate-950/60 p-4 rounded-xl border border-slate-800 space-y-3">
-                  <h4 className="text-xs font-bold text-slate-300">Add New Modifier</h4>
+                <form onSubmit={handleAddModifier} className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
+                  <h4 className="text-xs font-bold text-gray-700">Add New Modifier</h4>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
                       <input
@@ -872,7 +872,7 @@ export const MenuManagementPage: React.FC = () => {
                         value={modifierName}
                         onChange={e => setModifierName(e.target.value)}
                         placeholder="e.g. Extra Cheese"
-                        className="w-full p-2 bg-slate-900 text-slate-200 text-xs border border-slate-850 rounded-lg focus:outline-none focus:border-amber-500"
+                        className="w-full p-2 bg-white text-gray-900 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-green-600"
                       />
                     </div>
                     <div className="col-span-1">
@@ -883,14 +883,14 @@ export const MenuManagementPage: React.FC = () => {
                         value={modifierPrice}
                         onChange={e => setModifierPrice(e.target.value)}
                         placeholder="Price (0.00)"
-                        className="w-full p-2 bg-slate-900 text-slate-200 text-xs border border-slate-850 rounded-lg focus:outline-none focus:border-amber-500"
+                        className="w-full p-2 bg-white text-gray-900 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-green-600"
                       />
                     </div>
                   </div>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-lg transition-all cursor-pointer"
+                    className="w-full py-2 bg-gray-100 hover:bg-gray-200 text-gray-900 border border-gray-300 text-xs font-bold rounded-lg transition-all cursor-pointer"
                   >
                     {saving ? 'Adding...' : 'Add Modifier'}
                   </button>

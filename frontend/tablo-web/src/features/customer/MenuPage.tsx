@@ -247,7 +247,7 @@ export default function MenuPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 text-neutral-400 gap-4">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 text-gray-500 gap-4">
         <div className="mp-spinner" />
         <p className="animate-pulse">Loading menu…</p>
       </div>
@@ -256,9 +256,9 @@ export default function MenuPage() {
 
   if (error || !menu) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 text-neutral-400 p-6 text-center">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 text-gray-500 p-6 text-center">
         <div className="text-5xl mb-4">⚠️</div>
-        <h2 className="text-2xl font-bold text-neutral-100 mb-2">Oops!</h2>
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">Oops!</h2>
         <p className="max-w-xs">{error ?? 'Something went wrong.'}</p>
       </div>
     );
@@ -267,16 +267,16 @@ export default function MenuPage() {
   return (
     <div className="mp-root">
       {/* Header */}
-      <header className="relative pt-8 pb-6 px-5 bg-gradient-to-b from-neutral-900 to-neutral-950 border-b border-neutral-800 shadow-sm z-10">
+      <header className="relative pt-8 pb-6 px-5 bg-gradient-to-b from-green-50 to-white border-b border-gray-200 shadow-sm z-10">
         <div className="flex items-center gap-4 relative z-10">
           {menu.restaurantLogo && (
-            <img src={menu.restaurantLogo} alt="Logo" className="w-14 h-14 rounded-2xl object-cover border border-neutral-700 shadow-lg" />
+            <img src={menu.restaurantLogo} alt="Logo" className="w-14 h-14 rounded-2xl object-cover border border-gray-200 shadow-lg" />
           )}
           <div className="flex flex-col justify-center">
-            <h1 className="text-xl font-extrabold text-neutral-50 tracking-tight leading-tight">{menu.restaurantName}</h1>
+            <h1 className="text-xl font-extrabold text-gray-900 tracking-tight leading-tight">{menu.restaurantName}</h1>
             {menu.tableNumber && (
               <div className="flex items-center gap-1.5 mt-1">
-                <span className="text-xs bg-amber-500/10 text-amber-500 font-semibold px-2 py-0.5 rounded-full border border-amber-500/20">
+                <span className="text-xs bg-green-600/10 text-green-600 font-semibold px-2 py-0.5 rounded-full border border-green-600/20">
                   Table {menu.tableNumber}
                 </span>
               </div>
@@ -286,15 +286,15 @@ export default function MenuPage() {
       </header>
 
       {/* Category Nav */}
-      <nav className="sticky top-0 z-40 bg-neutral-950/95 backdrop-blur-md border-b border-neutral-800 shadow-sm">
+      <nav className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
         <div className="flex gap-2 px-5 py-3 overflow-x-auto hide-scrollbar scroll-smooth">
           {menu.categories.map(cat => (
             <button
               key={cat.id}
               className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${
                 activeCategory === cat.id
-                  ? 'bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20'
-                  : 'bg-neutral-900 text-neutral-400 border border-neutral-800 hover:text-neutral-200'
+                  ? 'bg-green-600 text-white shadow-md shadow-green-500/20'
+                  : 'bg-white text-gray-500 border border-gray-200 hover:text-gray-900'
               }`}
               onClick={() => scrollToCategory(cat.id)}
             >
@@ -309,11 +309,11 @@ export default function MenuPage() {
         {menu.categories.map((cat: PublicMenuCategoryResponse) => (
           <section
             key={cat.id}
-            className="mp-category-section py-6 border-b border-neutral-800/50 last:border-0"
+            className="mp-category-section py-6 border-b border-gray-100 last:border-0"
             ref={el => { categoryRefs.current[cat.id] = el; }}
           >
-            <h2 className="text-xl font-bold text-neutral-100 mb-1 tracking-tight">{cat.name}</h2>
-            {cat.description && <p className="text-sm text-neutral-500 mb-4">{cat.description}</p>}
+            <h2 className="text-xl font-bold text-gray-900 mb-1 tracking-tight">{cat.name}</h2>
+            {cat.description && <p className="text-sm text-gray-500 mb-4">{cat.description}</p>}
             
             <div className="flex flex-col gap-4 mt-4">
               {(() => {
@@ -332,9 +332,9 @@ export default function MenuPage() {
                   const isLowStock = !isSoldOut && item.stockTrackingEnabled && currentStock !== null && item.lowStockThreshold !== null && currentStock <= item.lowStockThreshold;
 
                   return (
-                    <div key={item.id} className={`flex gap-4 p-4 rounded-2xl bg-neutral-900/50 border border-neutral-800/60 transition-all ${isSoldOut ? 'mp-item-card-sold-out' : 'hover:border-neutral-700 hover:bg-neutral-900'}`}>
+                    <div key={item.id} className={`flex gap-4 p-4 rounded-2xl bg-white border border-gray-200 transition-all ${isSoldOut ? 'mp-item-card-sold-out' : 'hover:border-gray-200 hover:bg-white'}`}>
                       {item.image && (
-                        <div className="w-24 h-24 flex-shrink-0 rounded-xl overflow-hidden bg-neutral-800 border border-neutral-700/50">
+                        <div className="w-24 h-24 flex-shrink-0 rounded-xl overflow-hidden bg-gray-100 border border-gray-200">
                           <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
                         </div>
                       )}
@@ -342,37 +342,37 @@ export default function MenuPage() {
                       <div className="flex flex-col flex-1 justify-between py-0.5">
                         <div>
                           <div className="flex justify-between items-start gap-2">
-                            <h3 className="font-semibold text-neutral-200 leading-snug">{item.name}</h3>
+                            <h3 className="font-semibold text-gray-900 leading-snug">{item.name}</h3>
                             {isLowStock && (
-                              <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded whitespace-nowrap">
+                              <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap">
                                 Only {currentStock} left
                               </span>
                             )}
                           </div>
                           {item.description && (
-                            <p className="text-xs text-neutral-400 mt-1 line-clamp-2 leading-relaxed">{item.description}</p>
+                            <p className="text-xs text-gray-500 mt-1 line-clamp-2 leading-relaxed">{item.description}</p>
                           )}
                         </div>
                         
                         <div className="flex justify-between items-center mt-3">
-                          <p className="font-bold text-neutral-100">
+                          <p className="font-bold text-gray-900">
                             {menu.currency} {item.price.toFixed(2)}
                           </p>
                           
                           {isSoldOut ? (
-                            <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider bg-neutral-800 px-2 py-1 rounded">Sold Out</span>
+                            <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider bg-gray-100 px-2 py-1 rounded">Sold Out</span>
                           ) : qty === 0 ? (
                             <button
-                              className="px-4 py-1.5 bg-amber-500 text-neutral-950 text-sm font-bold rounded-full shadow-sm shadow-amber-500/20 active:scale-95 transition-transform"
+                              className="px-4 py-1.5 bg-green-600 text-white text-sm font-bold rounded-full shadow-sm shadow-green-500/20 active:scale-95 transition-transform"
                               onClick={() => handleAddClick(item)}
                             >
                               ADD
                             </button>
                           ) : (
-                            <div className="flex items-center gap-1 bg-neutral-800/80 border border-amber-500/30 rounded-full px-1 py-1">
+                            <div className="flex items-center gap-1 bg-gray-100 border border-green-600/30 rounded-full px-1 py-1">
                               {/* Minus Button for Main Menu Card */}
                               <button
-                                className="w-6 h-6 flex items-center justify-center bg-neutral-700 text-neutral-200 rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
+                                className="w-6 h-6 flex items-center justify-center bg-gray-200 text-gray-900 rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
                                 onClick={() => {
                                   // Find the first cart item matching this menu item ID and remove one quantity
                                   // This is a simplified approach; if there are multiple modifiers, it removes from the first one found
@@ -382,9 +382,9 @@ export default function MenuPage() {
                               >
                                 −
                               </button>
-                              <span className="text-sm font-bold text-amber-500 px-2 min-w-[20px] text-center">{qty}</span>
+                              <span className="text-sm font-bold text-green-600 px-2 min-w-[20px] text-center">{qty}</span>
                               <button
-                                className="w-6 h-6 flex items-center justify-center bg-amber-500 text-neutral-950 rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
+                                className="w-6 h-6 flex items-center justify-center bg-green-600 text-white rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
                                 disabled={item.stockTrackingEnabled && currentStock !== null && qty >= currentStock}
                                 onClick={() => handleAddClick(item)}
                               >
@@ -402,8 +402,8 @@ export default function MenuPage() {
                   <>
                     {availableItems.map(item => renderItem(item, false))}
                     {soldOutItems.length > 0 && (
-                      <div className="mt-4 pt-4 border-t border-neutral-800/50">
-                        <h4 className="text-xs font-bold text-neutral-500 uppercase tracking-wider mb-3 pl-1">Currently Unavailable</h4>
+                      <div className="mt-4 pt-4 border-t border-gray-100">
+                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 pl-1">Currently Unavailable</h4>
                         <div className="flex flex-col gap-3">
                           {soldOutItems.map(item => renderItem(item, true))}
                         </div>
@@ -420,26 +420,26 @@ export default function MenuPage() {
       {/* Cart Drawer */}
       {showCart && (
         <div className="mp-cart-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center sm:justify-center" onClick={() => setShowCart(false)}>
-          <div className="mp-cart-drawer w-full max-w-md bg-neutral-900 border border-neutral-800 sm:rounded-3xl rounded-t-3xl p-5 max-h-[85vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-5 pb-4 border-b border-neutral-800">
-              <h3 className="text-xl font-bold text-neutral-100 tracking-tight">Your Order</h3>
-              <button className="w-8 h-8 flex items-center justify-center rounded-full bg-neutral-800 text-neutral-400 hover:text-neutral-200 transition-colors" onClick={() => setShowCart(false)}>✕</button>
+          <div className="mp-cart-drawer w-full max-w-md bg-white border border-gray-200 sm:rounded-3xl rounded-t-3xl p-5 max-h-[85vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-5 pb-4 border-b border-gray-200">
+              <h3 className="text-xl font-bold text-gray-900 tracking-tight">Your Order</h3>
+              <button className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:text-gray-900 transition-colors" onClick={() => setShowCart(false)}>✕</button>
             </div>
             
             <div className="flex-1 overflow-y-auto hide-scrollbar space-y-4">
               {items.length === 0 ? (
-                <div className="py-10 text-center text-neutral-500">
+                <div className="py-10 text-center text-gray-500">
                   <span className="text-4xl block mb-2">🍽️</span>
                   <p>Your cart is empty</p>
                 </div>
               ) : (
                 items.map(i => (
-                  <div key={i.cartItemId} className="flex gap-3 p-3 rounded-2xl bg-neutral-950/50 border border-neutral-800">
+                  <div key={i.cartItemId} className="flex gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200">
                     {/* Item Image */}
                     {i.image ? (
-                      <img src={i.image} alt={i.name} className="w-16 h-16 rounded-xl object-cover border border-neutral-700/50 flex-shrink-0 bg-neutral-800" />
+                      <img src={i.image} alt={i.name} className="w-16 h-16 rounded-xl object-cover border border-gray-200 flex-shrink-0 bg-gray-100" />
                     ) : (
-                      <div className="w-16 h-16 rounded-xl border border-neutral-700/50 flex-shrink-0 bg-neutral-800 flex items-center justify-center">
+                      <div className="w-16 h-16 rounded-xl border border-gray-200 flex-shrink-0 bg-gray-100 flex items-center justify-center">
                         <span className="text-xl">🍽️</span>
                       </div>
                     )}
@@ -447,13 +447,13 @@ export default function MenuPage() {
                     {/* Item Details */}
                     <div className="flex flex-col flex-1 justify-between min-w-0">
                       <div className="flex justify-between items-start gap-2">
-                        <span className="font-semibold text-neutral-200 truncate">{i.name}</span>
-                        <span className="font-bold text-amber-500 whitespace-nowrap">{menu.currency} {(i.price * i.quantity).toFixed(2)}</span>
+                        <span className="font-semibold text-gray-900 truncate">{i.name}</span>
+                        <span className="font-bold text-green-600 whitespace-nowrap">{menu.currency} {(i.price * i.quantity).toFixed(2)}</span>
                       </div>
                       {i.selectedModifiers.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mt-1">
                           {i.selectedModifiers.map(m => (
-                            <span key={m.id} className="text-[10px] font-medium text-neutral-400 bg-neutral-800 px-1.5 py-0.5 rounded border border-neutral-700/50">+{m.name}</span>
+                            <span key={m.id} className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">+{m.name}</span>
                           ))}
                         </div>
                       )}
@@ -470,11 +470,11 @@ export default function MenuPage() {
                                   Only {currentStock} available
                                 </span>
                               )}
-                              <div className="flex items-center gap-4 mt-1 bg-neutral-800 rounded-full px-1 py-1">
-                                <button className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors" onClick={() => removeItem(i.cartItemId)}>−</button>
+                              <div className="flex items-center gap-4 mt-1 bg-gray-100 rounded-full px-1 py-1">
+                                <button className="w-7 h-7 flex items-center justify-center text-gray-700 hover:text-gray-900 hover:bg-gray-200 rounded-full transition-colors" onClick={() => removeItem(i.cartItemId)}>−</button>
                                 <span className={`font-bold text-sm w-4 text-center ${isExceeding ? 'text-red-400' : ''}`}>{i.quantity}</span>
                                 <button 
-                                  className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-300" 
+                                  className="w-7 h-7 flex items-center justify-center text-gray-700 hover:text-gray-900 hover:bg-gray-200 rounded-full transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-700" 
                                   disabled={itemDef?.stockTrackingEnabled && currentStock !== null && getItemQty(i.id) >= currentStock}
                                   onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}
                                 >
@@ -492,11 +492,11 @@ export default function MenuPage() {
             </div>
             
             {items.length > 0 && (
-              <div className="pt-5 mt-4 border-t border-neutral-800 space-y-4">
+              <div className="pt-5 mt-4 border-t border-gray-200 space-y-4">
                 
                 {/* Customer Details Form inside Cart */}
-                <div className="bg-neutral-950 p-4 rounded-2xl border border-neutral-800">
-                  <h4 className="text-sm font-bold text-neutral-400 mb-3 uppercase tracking-wider">Your Details</h4>
+                <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                  <h4 className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wider">Your Details</h4>
                   <div className="space-y-3">
                     <div>
                       <input 
@@ -504,7 +504,7 @@ export default function MenuPage() {
                         value={customerName} 
                         onChange={e => setCustomerName(e.target.value)} 
                         placeholder="Name"
-                        className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-3 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all"
+                        className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-900 placeholder-neutral-500 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-500 transition-all"
                       />
                     </div>
                     <div>
@@ -513,7 +513,7 @@ export default function MenuPage() {
                         value={customerPhone} 
                         onChange={e => setCustomerPhone(e.target.value)} 
                         placeholder="Phone Number"
-                        className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-4 py-3 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all"
+                        className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-900 placeholder-neutral-500 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-500 transition-all"
                       />
                     </div>
                     {checkoutError && (
@@ -524,14 +524,14 @@ export default function MenuPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-between items-center mb-1 text-neutral-200 font-bold text-lg">
+                <div className="flex justify-between items-center mb-1 text-gray-900 font-bold text-lg">
                   <span>Subtotal</span>
                   <span>{menu.currency} {subtotal.toFixed(2)}</span>
                 </div>
-                <p className="text-xs text-neutral-500 mb-5">* Taxes & charges calculated at checkout</p>
+                <p className="text-xs text-gray-500 mb-5">* Taxes & charges calculated at checkout</p>
                 <button 
                   disabled={isPlacingOrder}
-                  className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-bold text-lg rounded-2xl shadow-lg shadow-amber-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center" 
+                  className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-bold text-lg rounded-2xl shadow-lg shadow-green-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center" 
                   onClick={handleCheckout}
                 >
                   {isPlacingOrder ? (
@@ -553,14 +553,14 @@ export default function MenuPage() {
       {totalItems > 0 && !showCart && !selectedItemForModal && (
         <div className="fixed bottom-6 inset-x-0 flex justify-center px-4 z-40">
           <button 
-            className="w-full max-w-sm flex items-center justify-between px-5 py-3.5 bg-neutral-900 border border-neutral-700 rounded-full shadow-2xl shadow-black/50 active:scale-95 transition-transform"
+            className="w-full max-w-sm flex items-center justify-between px-5 py-3.5 bg-white border border-gray-200 rounded-full shadow-2xl shadow-black/10 active:scale-95 transition-transform"
             onClick={() => setShowCart(true)}
           >
             <div className="flex items-center gap-3">
-              <span className="flex items-center justify-center bg-amber-500 text-neutral-950 font-bold text-sm w-7 h-7 rounded-full">{totalItems}</span>
-              <span className="text-neutral-100 font-medium text-sm">View Cart</span>
+              <span className="flex items-center justify-center bg-green-600 text-white font-bold text-sm w-7 h-7 rounded-full">{totalItems}</span>
+              <span className="text-gray-900 font-medium text-sm">View Cart</span>
             </div>
-            <span className="font-bold text-amber-500">{menu.currency} {subtotal.toFixed(2)}</span>
+            <span className="font-bold text-green-600">{menu.currency} {subtotal.toFixed(2)}</span>
           </button>
         </div>
       )}
@@ -568,31 +568,31 @@ export default function MenuPage() {
       {/* Add Modifier Modal */}
       {selectedItemForModal && (
         <div className="mp-cart-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center" onClick={() => setSelectedItemForModal(null)}>
-          <div className="mp-cart-drawer w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="mp-cart-drawer w-full max-w-md bg-white border border-gray-200 rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-start mb-6">
               <div>
-                <h3 className="text-xl font-bold text-neutral-100 tracking-tight">Customize</h3>
-                <p className="text-sm text-neutral-400 mt-0.5">{selectedItemForModal.name}</p>
+                <h3 className="text-xl font-bold text-gray-900 tracking-tight">Customize</h3>
+                <p className="text-sm text-gray-500 mt-0.5">{selectedItemForModal.name}</p>
               </div>
-              <button className="w-8 h-8 flex items-center justify-center rounded-full bg-neutral-800 text-neutral-400 hover:text-neutral-200" onClick={() => setSelectedItemForModal(null)}>✕</button>
+              <button className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:text-gray-900" onClick={() => setSelectedItemForModal(null)}>✕</button>
             </div>
             
             <div className="space-y-3 mb-8 max-h-[50vh] overflow-y-auto hide-scrollbar">
               {selectedItemForModal.modifiers?.map(mod => (
-                <label key={mod.id} className="flex items-center justify-between p-4 rounded-2xl border border-neutral-800 bg-neutral-950/50 hover:bg-neutral-800/80 cursor-pointer transition-colors group" onClick={(e) => { e.preventDefault(); toggleModifier(mod.id); }}>
+                <label key={mod.id} className="flex items-center justify-between p-4 rounded-2xl border border-gray-200 bg-gray-50 hover:bg-gray-100 cursor-pointer transition-colors group" onClick={(e) => { e.preventDefault(); toggleModifier(mod.id); }}>
                   <div className="flex items-center gap-4">
-                    <div className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${selectedModifiers.has(mod.id) ? 'bg-amber-500 border-amber-500' : 'border-neutral-600 group-hover:border-neutral-500'}`}>
-                      {selectedModifiers.has(mod.id) && <span className="text-neutral-950 text-xs font-bold leading-none">✓</span>}
+                    <div className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${selectedModifiers.has(mod.id) ? 'bg-green-600 border-green-600' : 'border-gray-300 group-hover:border-gray-400'}`}>
+                      {selectedModifiers.has(mod.id) && <span className="text-white text-xs font-bold leading-none">✓</span>}
                     </div>
-                    <span className="font-medium text-neutral-200">{mod.name}</span>
+                    <span className="font-medium text-gray-900">{mod.name}</span>
                   </div>
-                  <span className="text-sm font-bold text-amber-500">+{menu.currency} {mod.price.toFixed(2)}</span>
+                  <span className="text-sm font-bold text-green-600">+{menu.currency} {mod.price.toFixed(2)}</span>
                 </label>
               ))}
             </div>
 
             <button 
-              className="w-full py-4 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-lg rounded-2xl transition-colors shadow-lg shadow-amber-500/20 active:scale-[0.98]"
+              className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-bold text-lg rounded-2xl transition-colors shadow-lg shadow-green-500/20 active:scale-[0.98]"
               onClick={handleModalAddToCart}
             >
               Add to Order

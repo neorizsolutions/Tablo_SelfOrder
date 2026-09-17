@@ -125,23 +125,23 @@ export const StockAvailabilityPage: React.FC = () => {
   return (
     <AppShell title="Stock & Food Availability">
       <div className="space-y-6">
-        <div className="bg-slate-900/60 p-4 border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 select-none">
+        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 select-none">
           <div>
-            <h2 className="text-sm font-bold text-slate-200">Stock Availability</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Toggle availability and adjust stock counts in real-time.</p>
+            <h2 className="text-sm font-bold text-gray-900">Stock Availability</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Toggle availability and adjust stock counts in real-time.</p>
           </div>
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search food items..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-1.5 bg-slate-950/60 text-xs text-slate-200 rounded-xl border border-slate-800 focus:outline-none focus:border-amber-500"
+                className="w-full pl-9 pr-4 py-1.5 bg-gray-50 text-xs text-gray-900 rounded-xl border border-gray-200 focus:outline-none focus:border-green-600"
               />
             </div>
-            <button onClick={loadData} disabled={loading} className="p-2 bg-slate-950/60 hover:bg-slate-850 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer">
+            <button onClick={loadData} disabled={loading} className="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200 text-gray-500 hover:text-gray-900 cursor-pointer">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
@@ -152,12 +152,12 @@ export const StockAvailabilityPage: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="text-center py-12 text-slate-500 text-sm">
-            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-amber-500" />
+          <div className="text-center py-12 text-gray-400 text-sm">
+            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-green-600" />
             Loading menu categories...
           </div>
         ) : categories.length === 0 ? (
-          <div className="text-center py-16 bg-slate-900/20 border border-slate-900 rounded-2xl text-slate-500">
+          <div className="text-center py-16 bg-gray-50 border border-slate-900 rounded-2xl text-gray-400">
             <Utensils className="w-10 h-10 mx-auto mb-2.5 text-slate-650" />
             <p className="font-semibold text-sm">No menu categories created yet.</p>
           </div>
@@ -169,13 +169,13 @@ export const StockAvailabilityPage: React.FC = () => {
 
               return (
                 <div key={category.id} className="space-y-3">
-                  <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
-                    <h3 className="text-sm font-extrabold text-slate-200 uppercase tracking-wider">{category.name}</h3>
+                  <div className="flex items-center gap-2 border-b border-gray-200 pb-2">
+                    <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider">{category.name}</h3>
                     <Badge variant="slate" size="sm">{catItems.length} items</Badge>
                   </div>
 
                   {catItems.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic pl-1">No items listed in this category.</p>
+                    <p className="text-xs text-gray-400 italic pl-1">No items listed in this category.</p>
                   ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                       {catItems.map(item => {
@@ -185,19 +185,19 @@ export const StockAvailabilityPage: React.FC = () => {
                         const isEditingQty = editingQty[item.id] !== undefined;
 
                         return (
-                          <Card key={item.id} className="bg-slate-950/40 border-slate-800/80 hover:border-slate-700 transition-all select-none">
+                          <Card key={item.id} className="bg-gray-50 border-gray-200 hover:border-gray-300 transition-all select-none">
                             <CardContent className="p-4 space-y-3">
                               {/* Name + stock badge */}
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="font-bold text-sm text-slate-200 truncate">{item.name}</p>
-                                  <p className="text-xs text-slate-400 font-semibold mt-0.5">₹{item.price.toFixed(2)}</p>
+                                  <p className="font-bold text-sm text-gray-900 truncate">{item.name}</p>
+                                  <p className="text-xs text-gray-500 font-semibold mt-0.5">₹{item.price.toFixed(2)}</p>
                                 </div>
                                 <Badge variant={stock.variant} size="sm">{stock.label}</Badge>
                               </div>
 
                               {/* Availability toggle + qty controls */}
-                              <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/60">
+                              <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
                                 <button
                                   onClick={() => toggleAvailability(item.id, item.isAvailable)}
                                   disabled={isUpdating}
@@ -221,7 +221,7 @@ export const StockAvailabilityPage: React.FC = () => {
                                     <button
                                       onClick={() => adjustStock(item, -1)}
                                       disabled={isUpdating || qty <= 0}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
                                     >
                                       <Minus className="w-3 h-3" />
                                     </button>
@@ -237,13 +237,13 @@ export const StockAvailabilityPage: React.FC = () => {
                                           if (e.key === 'Escape') { setEditingQty(prev => { const n = { ...prev }; delete n[item.id]; return n; }); }
                                         }}
                                         autoFocus
-                                        className="w-14 text-center text-xs font-bold text-slate-200 bg-slate-900 border border-amber-500 rounded-lg py-1 focus:outline-none"
+                                        className="w-14 text-center text-xs font-bold text-gray-900 bg-white border border-green-600 rounded-lg py-1 focus:outline-none"
                                       />
                                     ) : (
                                       <button
                                         onClick={() => setEditingQty(prev => ({ ...prev, [item.id]: qty.toString() }))}
                                         title="Click to set exact quantity"
-                                        className="w-14 text-center text-xs font-bold text-slate-200 bg-slate-900 border border-slate-700 rounded-lg py-1 hover:border-amber-500 transition-colors cursor-pointer"
+                                        className="w-14 text-center text-xs font-bold text-gray-900 bg-white border border-gray-300 rounded-lg py-1 hover:border-green-600 transition-colors cursor-pointer"
                                       >
                                         {isUpdating ? <RefreshCw className="w-3 h-3 animate-spin mx-auto" /> : qty}
                                       </button>
@@ -251,7 +251,7 @@ export const StockAvailabilityPage: React.FC = () => {
                                     <button
                                       onClick={() => adjustStock(item, 1)}
                                       disabled={isUpdating}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 disabled:opacity-40 cursor-pointer transition-colors"
+                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 disabled:opacity-40 cursor-pointer transition-colors"
                                     >
                                       <Plus className="w-3 h-3" />
                                     </button>

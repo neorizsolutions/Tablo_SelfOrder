@@ -25,15 +25,15 @@ export const Button: React.FC<ButtonProps> = ({
 
   const variantStyles = {
     primary:
-      'bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold focus:ring-amber-500 shadow-md shadow-amber-500/10 active:scale-[0.98]',
+      'bg-green-600 hover:bg-green-700 text-white font-semibold focus:ring-green-500 shadow-md shadow-green-600/10 active:scale-[0.98]',
     secondary:
-      'bg-slate-800 hover:bg-slate-700 text-slate-200 focus:ring-slate-700 border border-slate-700/80',
+      'bg-white hover:bg-gray-50 text-gray-900 focus:ring-gray-200 border border-gray-200',
     outline:
-      'border border-slate-700 hover:bg-slate-800/60 text-slate-300 focus:ring-amber-500',
+      'border border-gray-300 hover:bg-gray-50 text-gray-700 focus:ring-green-500',
     danger:
       'bg-red-600 hover:bg-red-700 text-white focus:ring-red-500 shadow-sm',
     ghost:
-      'hover:bg-slate-800/70 text-slate-400 hover:text-slate-200 focus:ring-slate-700',
+      'hover:bg-gray-100 text-gray-600 hover:text-gray-900 focus:ring-gray-200',
   };
 
   const sizeStyles = {

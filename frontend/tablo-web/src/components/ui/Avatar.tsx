@@ -23,7 +23,7 @@ export const Avatar: React.FC<AvatarProps> = ({ name, size = 'md', className = '
 
   return (
     <div
-      className={`inline-flex items-center justify-center font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-full select-none ${sizeStyles[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-bold text-green-700 bg-green-50 border border-green-200 rounded-full select-none ${sizeStyles[size]} ${className}`}
     >
       {getInitials(name)}
     </div>

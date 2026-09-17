@@ -18,8 +18,8 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
       <div className="w-12 h-12 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mb-3">
         <AlertCircle className="w-6 h-6" />
       </div>
-      <h4 className="text-base font-semibold text-slate-200">{title}</h4>
-      <p className="text-sm text-slate-400 max-w-md mt-1 mb-4">{message}</p>
+      <h4 className="text-base font-semibold text-gray-900">{title}</h4>
+      <p className="text-sm text-gray-500 max-w-md mt-1 mb-4">{message}</p>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
           Try Again

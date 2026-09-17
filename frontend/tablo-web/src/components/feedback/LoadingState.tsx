@@ -13,16 +13,16 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
   const content = (
     <div className="flex flex-col items-center justify-center p-8 text-center gap-3">
       <div className="relative flex items-center justify-center">
-        <div className="w-12 h-12 rounded-full border-2 border-amber-500/20 animate-ping absolute" />
-        <Loader2 className="w-8 h-8 text-amber-500 animate-spin relative" />
+        <div className="w-12 h-12 rounded-full border-2 border-green-200 animate-ping absolute" />
+        <Loader2 className="w-8 h-8 text-green-600 animate-spin relative" />
       </div>
-      <p className="text-sm font-medium text-slate-400">{message}</p>
+      <p className="text-sm font-medium text-gray-500">{message}</p>
     </div>
   );
 
   if (fullScreen) {
     return (
-      <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center">
+      <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm z-50 flex items-center justify-center">
         {content}
       </div>
     );

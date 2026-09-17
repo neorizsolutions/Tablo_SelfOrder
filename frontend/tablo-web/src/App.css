@@ -23,6 +23,7 @@
   margin-bottom: 0.25rem;
   background: linear-gradient(to right, #60a5fa, #3b82f6);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
@@ -33,9 +34,9 @@
 }
 
 .badge {
-  background-color: #1e293b;
-  border: 1px solid #475569;
-  color: #cbd5e1;
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
   padding: 0.25rem 0.75rem;
   border-radius: 9999px;
   font-size: 0.875rem;
@@ -49,9 +50,9 @@
 }
 
 .card {
-  background: rgba(30, 41, 59, 0.4);
+  background: rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 16px;
   padding: 1.5rem;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -84,7 +85,7 @@
 .card-content {
   flex-grow: 1;
   font-size: 0.95rem;
-  color: #94a3b8;
+  color: #475569;
   margin-bottom: 1.5rem;
 }
 
@@ -93,7 +94,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem;
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(241, 245, 249, 0.6);
   border-radius: 8px;
   margin-top: auto;
 }
@@ -135,7 +136,7 @@
 }
 
 .btn {
-  background: #2563eb;
+  background: #16A34A;
   color: white;
   border: none;
   padding: 0.75rem 1.5rem;
@@ -181,13 +182,13 @@
 }
 
 .console-card {
-  background: #090d16;
-  border: 1px solid #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
   border-radius: 12px;
   padding: 1rem;
   font-family: 'Courier New', Courier, monospace;
   font-size: 0.85rem;
-  color: #38bdf8;
+  color: #0f172a;
   height: 250px;
   display: flex;
   flex-direction: column;
@@ -238,7 +239,7 @@
 }
 
 .log-text {
-  color: #e2e8f0;
+  color: #334155;
   word-break: break-all;
 }
 
@@ -261,7 +262,7 @@
 }
 
 .tech-val {
-  color: #cbd5e1;
+  color: #334155;
   font-size: 0.85rem;
   font-weight: 500;
 }

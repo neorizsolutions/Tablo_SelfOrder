@@ -129,32 +129,32 @@ export const PlatformRestaurantsPage: React.FC = () => {
         </div>
 
         {/* Filters */}
-        <div className="bg-slate-900/60 p-4 border border-slate-800 rounded-2xl flex flex-col md:flex-row gap-4 select-none">
+        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col md:flex-row gap-4 select-none">
           <Input 
             placeholder="Search by restaurant or owner email..." 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-slate-950 text-slate-200 border-slate-800 w-full md:w-64"
+            className="bg-gray-50 text-gray-900 border-gray-200 w-full md:w-64"
           />
           <div className="flex gap-2 items-center text-xs">
-            <span className="text-slate-500 font-bold uppercase mr-2">Status</span>
+            <span className="text-gray-400 font-bold uppercase mr-2">Status</span>
             {['ALL', 'ACTIVE', 'DISABLED'].map(f => (
               <button 
                 key={f}
                 onClick={() => setStatusFilter(f)}
-                className={`px-3 py-1.5 rounded-lg transition-all ${statusFilter === f ? 'bg-purple-600 text-white' : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'}`}
+                className={`px-3 py-1.5 rounded-lg transition-all ${statusFilter === f ? 'bg-purple-600 text-white' : 'bg-gray-50 text-gray-500 hover:text-gray-900 border border-gray-200'}`}
               >
                 {f}
               </button>
             ))}
           </div>
           <div className="flex gap-2 items-center text-xs">
-            <span className="text-slate-500 font-bold uppercase mr-2">Payment</span>
+            <span className="text-gray-400 font-bold uppercase mr-2">Payment</span>
             {['ALL', 'CONFIGURED', 'NOT_CONFIGURED'].map(f => (
               <button 
                 key={f}
                 onClick={() => setPaymentFilter(f)}
-                className={`px-3 py-1.5 rounded-lg transition-all ${paymentFilter === f ? 'bg-purple-600 text-white' : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'}`}
+                className={`px-3 py-1.5 rounded-lg transition-all ${paymentFilter === f ? 'bg-purple-600 text-white' : 'bg-gray-50 text-gray-500 hover:text-gray-900 border border-gray-200'}`}
               >
                 {f === 'NOT_CONFIGURED' ? 'NOT CONFIGURED' : f}
               </button>
@@ -215,16 +215,16 @@ export const PlatformRestaurantsPage: React.FC = () => {
         </Card>
 
         {showAddModal && (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
+          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
+            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
               <button
                 onClick={() => setShowAddModal(false)}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-900 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
               <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-purple-500" /> Create Restaurant Tenant
                 </h3>
                 {error && (
@@ -233,44 +233,44 @@ export const PlatformRestaurantsPage: React.FC = () => {
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Restaurant Name</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Restaurant Name</label>
                   <Input
                     required
                     value={addForm.restaurantName}
                     onChange={e => setAddForm({...addForm, restaurantName: e.target.value})}
                     placeholder="Tablo Demo Café"
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Owner Username</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Owner Username</label>
                   <Input
                     required
                     value={addForm.ownerUsername}
                     onChange={e => setAddForm({...addForm, ownerUsername: e.target.value})}
                     placeholder="demoowner"
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Owner Email</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Owner Email</label>
                   <Input
                     type="email"
                     required
                     value={addForm.ownerEmail}
                     onChange={e => setAddForm({...addForm, ownerEmail: e.target.value})}
                     placeholder="owner@tablodemo.com"
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Owner Password</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Owner Password</label>
                   <PasswordInput
                     required
                     value={addForm.ownerPassword}
                     onChange={e => setAddForm({...addForm, ownerPassword: e.target.value})}
                     placeholder="••••••••"
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
                 <button
@@ -286,16 +286,16 @@ export const PlatformRestaurantsPage: React.FC = () => {
         )}
 
         {showManageModal && manageForm && (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
+          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
+            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
               <button
                 onClick={() => setShowManageModal(false)}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-900 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
               <form onSubmit={handleManageSubmit} className="p-6 space-y-4">
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-purple-500" /> Manage Restaurant
                 </h3>
                 {error && (
@@ -304,68 +304,68 @@ export const PlatformRestaurantsPage: React.FC = () => {
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Restaurant Name</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Restaurant Name</label>
                   <Input
                     required
                     value={manageForm.name}
                     onChange={e => setManageForm({...manageForm, name: e.target.value})}
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
                 
                 {/* Read-Only Details Grid */}
-                <div className="grid grid-cols-2 gap-3 p-3 bg-slate-950 border border-slate-850 rounded-xl text-xs">
+                <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs">
                   <div>
-                    <span className="block text-slate-500 font-bold mb-1">Owner</span>
-                    <span className="text-slate-200">{manageForm.ownerUsername}</span>
+                    <span className="block text-gray-400 font-bold mb-1">Owner</span>
+                    <span className="text-gray-900">{manageForm.ownerUsername}</span>
                   </div>
                   <div>
-                    <span className="block text-slate-500 font-bold mb-1">Owner Email</span>
-                    <span className="text-slate-200">{manageForm.ownerEmail}</span>
+                    <span className="block text-gray-400 font-bold mb-1">Owner Email</span>
+                    <span className="text-gray-900">{manageForm.ownerEmail}</span>
                   </div>
                   <div>
-                    <span className="block text-slate-500 font-bold mb-1">Created Date</span>
-                    <span className="text-slate-200">{new Date(manageForm.createdAtUtc).toLocaleDateString()}</span>
+                    <span className="block text-gray-400 font-bold mb-1">Created Date</span>
+                    <span className="text-gray-900">{new Date(manageForm.createdAtUtc).toLocaleDateString()}</span>
                   </div>
                   <div>
-                    <span className="block text-slate-500 font-bold mb-1">Payment Configuration</span>
+                    <span className="block text-gray-400 font-bold mb-1">Payment Configuration</span>
                     {manageForm.hasPaymentConfigured ? (
                       <span className="text-emerald-400 font-semibold">✓ Configured</span>
                     ) : (
-                      <span className="text-slate-400">Not Configured</span>
+                      <span className="text-gray-500">Not Configured</span>
                     )}
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Address (Optional)</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Address (Optional)</label>
                   <Input
                     value={manageForm.address}
                     onChange={e => setManageForm({...manageForm, address: e.target.value})}
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Phone (Optional)</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400">Phone (Optional)</label>
                   <Input
                     value={manageForm.phone}
                     onChange={e => setManageForm({...manageForm, phone: e.target.value})}
-                    className="w-full bg-slate-950 text-slate-200 border-slate-850"
+                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
-                <div className="flex items-center gap-3 mt-4 p-3 bg-slate-950 border border-slate-850 rounded-xl">
+                <div className="flex items-center gap-3 mt-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
                   <input
                     type="checkbox"
                     id="isActiveToggle"
                     checked={manageForm.isActive}
                     onChange={e => setManageForm({...manageForm, isActive: e.target.checked})}
-                    className="w-4 h-4 rounded text-purple-500 focus:ring-purple-500 focus:ring-offset-slate-950 bg-slate-900 border-slate-700 cursor-pointer"
+                    className="w-4 h-4 rounded text-purple-500 focus:ring-purple-500 focus:ring-offset-slate-950 bg-white border-gray-300 cursor-pointer"
                   />
                   <div className="flex flex-col">
-                    <label htmlFor="isActiveToggle" className="text-sm font-semibold text-slate-200 cursor-pointer">
+                    <label htmlFor="isActiveToggle" className="text-sm font-semibold text-gray-900 cursor-pointer">
                       Tenant Active Status
                     </label>
-                    <span className="text-[10px] text-slate-400">If disabled, the public menu and orders will be completely inaccessible.</span>
+                    <span className="text-[10px] text-gray-500">If disabled, the public menu and orders will be completely inaccessible.</span>
                   </div>
                 </div>
                 

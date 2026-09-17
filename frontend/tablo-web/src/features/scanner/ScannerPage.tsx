@@ -10,8 +10,6 @@ import {
   Keyboard,
   AlertTriangle,
   Loader2,
-  Settings,
-  Info,
   Printer,
   CheckCircle
 } from 'lucide-react';
@@ -28,34 +26,13 @@ export const ScannerPage: React.FC = () => {
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [cameraPermission, setCameraPermission] = useState<string>('Unknown');
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [videoStats, setVideoStats] = useState<any>({});
   
-  // mode: 'idle' = no camera, 'raw' = testing native camera, 'qr' = html5-qrcode active
-  const [mode, setMode] = useState<'idle' | 'raw' | 'qr'>('idle');
+  // mode: 'idle' = no camera, 'qr' = html5-qrcode active
+  const [mode, setMode] = useState<'idle' | 'qr'>('idle');
 
-  const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Poll video stats when in raw mode
-  useEffect(() => {
-    let interval: number;
-    if (mode === 'raw') {
-      interval = window.setInterval(() => {
-        if (videoRef.current) {
-          setVideoStats({
-            srcObject: videoRef.current.srcObject ? 'Assigned' : 'Null',
-            readyState: videoRef.current.readyState,
-            videoWidth: videoRef.current.videoWidth,
-            videoHeight: videoRef.current.videoHeight,
-            paused: videoRef.current.paused
-          });
-        }
-      }, 500);
-    }
-    return () => clearInterval(interval);
-  }, [mode]);
 
   // Clean up all streams and scanners on unmount
   useEffect(() => {
@@ -82,10 +59,6 @@ export const ScannerPage: React.FC = () => {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setVideoStats({});
   };
 
   const stopQrScanner = async () => {
@@ -149,37 +122,7 @@ export const ScannerPage: React.FC = () => {
     }
   };
 
-  // 2. Start Raw Camera preview for testing
-  const startRawTest = async () => {
-    if (!selectedDeviceId) {
-       await requestPermissionAndEnumerate();
-       // wait for state to update (this is slightly racy in React, but the user can click again)
-       return;
-    }
-    
-    stopAll();
-    setMode('raw');
-    setCameraError(null);
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: selectedDeviceId } },
-        audio: false
-      });
-      streamRef.current = stream;
-      setCameraPermission('Granted');
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play().catch(e => console.error("Video play failed:", e));
-      }
-    } catch (err: any) {
-      console.error("Raw camera start failed", err);
-      handleCameraError(err);
-      setMode('idle');
-    }
-  };
-
-  // 3. Start the actual QR Scanner library strictly on the selected device
+  // 2. Start the actual QR Scanner library strictly on the selected device
   const startQrMode = async () => {
     if (!selectedDeviceId) {
       setCameraError("Please select a camera device first.");
@@ -302,20 +245,20 @@ export const ScannerPage: React.FC = () => {
       </style>
       <div className="space-y-6 max-w-2xl mx-auto">
         {/* Header Block */}
-        <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-900 border border-amber-500/20 rounded-2xl p-6 flex items-center justify-between gap-4 print:hidden">
+        <div className="bg-gradient-to-r from-green-50 to-white border border-gray-200 rounded-2xl p-6 flex items-center justify-between gap-4 print:hidden">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <Badge variant="amber" size="sm">Fulfillment</Badge>
-              <span className="text-xs text-slate-400 font-mono uppercase tracking-wider">Deep Diagnostic Scanner</span>
+              <span className="text-xs text-gray-500 font-mono uppercase tracking-wider">Order Scanner</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-100 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">
               Order Barcode Scanner
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Select your exact camera below, test the raw feed, and start scanning.
+            <p className="text-xs text-gray-500 mt-0.5">
+              Select your camera below to start scanning.
             </p>
           </div>
-          <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80 text-amber-500 shrink-0">
+          <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-green-600 shrink-0">
             <Scan className="w-6 h-6 animate-pulse" />
           </div>
         </div>
@@ -327,35 +270,35 @@ export const ScannerPage: React.FC = () => {
               <p className="font-semibold">Scan Error</p>
               <p className="text-xs mt-0.5">{error}</p>
             </div>
-            <button onClick={() => setError(null)} className="text-xs text-slate-400 hover:text-slate-200">Dismiss</button>
+            <button onClick={() => setError(null)} className="text-xs text-gray-500 hover:text-gray-900">Dismiss</button>
           </div>
         )}
 
         {/* Validation Details Card */}
         {scannedOrder && (
-          <div id="receipt-container" className="bg-slate-950/40 rounded-xl border border-amber-500/20 p-6 md:p-8 backdrop-blur-md">
+          <div id="receipt-container" className="bg-gray-50 rounded-xl border border-green-200 p-6 md:p-8 backdrop-blur-md">
             <div className="text-center mb-6">
-              <h2 className="text-xl font-bold uppercase tracking-widest text-slate-100 receipt-text">TABLO DEMO CAFÉ</h2>
+              <h2 className="text-xl font-bold uppercase tracking-widest text-gray-900 receipt-text">TABLO DEMO CAFÉ</h2>
               <h3 className="text-lg font-semibold mt-2 receipt-text">PAID BILL</h3>
               {scannedOrder.billProcessed && (
-                <div className="mt-2 inline-block bg-slate-900 border border-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold receipt-text no-print">
+                <div className="mt-2 inline-block bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg text-xs font-bold receipt-text no-print">
                   ✓ PROCESSED
                 </div>
               )}
-              <p className="text-xs text-slate-400 receipt-text mt-2">Order #{scannedOrder.orderNumber}</p>
-              <p className="text-xs text-slate-400 receipt-text">Date: {new Date(scannedOrder.createdAtUtc).toLocaleString()}</p>
+              <p className="text-xs text-gray-500 receipt-text mt-2">Order #{scannedOrder.orderNumber}</p>
+              <p className="text-xs text-gray-500 receipt-text">Date: {new Date(scannedOrder.createdAtUtc).toLocaleString()}</p>
             </div>
 
-            <div className="receipt-border py-4 mb-4 border-y border-slate-800/80">
-              <p className="text-xs font-semibold uppercase text-slate-500 receipt-text mb-2">Customer Details</p>
-              <div className="text-sm font-medium text-slate-200 receipt-text">
+            <div className="receipt-border py-4 mb-4 border-y border-gray-200">
+              <p className="text-xs font-semibold uppercase text-gray-400 receipt-text mb-2">Customer Details</p>
+              <div className="text-sm font-medium text-gray-900 receipt-text">
                 <p>Name: {scannedOrder.customerName || 'N/A'}</p>
                 <p>Phone: {scannedOrder.customerPhone || 'N/A'}</p>
               </div>
             </div>
 
             <div className="mb-4">
-              <div className="flex justify-between text-xs font-semibold uppercase text-slate-500 receipt-text mb-2">
+              <div className="flex justify-between text-xs font-semibold uppercase text-gray-400 receipt-text mb-2">
                 <span>Item</span>
                 <span>Amount</span>
               </div>
@@ -372,12 +315,12 @@ export const ScannerPage: React.FC = () => {
 
                   return (
                     <div key={idx} className="text-sm receipt-text">
-                      <div className="flex justify-between font-medium text-slate-200 receipt-text">
+                      <div className="flex justify-between font-medium text-gray-900 receipt-text">
                         <span>{item.itemName} x{item.quantity}</span>
                         <span>₹{item.lineTotal.toFixed(2)}</span>
                       </div>
                       {modifiers.map((mod: any, i: number) => (
-                        <div key={i} className="flex justify-between text-xs text-slate-400 receipt-text pl-4 mt-0.5">
+                        <div key={i} className="flex justify-between text-xs text-gray-500 receipt-text pl-4 mt-0.5">
                           <span>+ {mod.Name}</span>
                           <span>₹{(mod.Price * item.quantity).toFixed(2)}</span>
                         </div>
@@ -388,12 +331,12 @@ export const ScannerPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="receipt-border py-4 mb-6 border-y border-slate-800/80 space-y-2">
-              <div className="flex justify-between text-sm receipt-text text-slate-300">
+            <div className="receipt-border py-4 mb-6 border-y border-gray-200 space-y-2">
+              <div className="flex justify-between text-sm receipt-text text-gray-700">
                 <span>Subtotal</span>
                 <span>₹{scannedOrder.subtotal?.toFixed(2) || '0.00'}</span>
               </div>
-              <div className="flex justify-between text-sm receipt-text text-slate-300">
+              <div className="flex justify-between text-sm receipt-text text-gray-700">
                 <span>GST / Tax</span>
                 <span>₹{scannedOrder.tax?.toFixed(2) || '0.00'}</span>
               </div>
@@ -405,7 +348,7 @@ export const ScannerPage: React.FC = () => {
               )}
             </div>
 
-            <div className="flex justify-between text-lg font-bold text-slate-100 receipt-text mb-6">
+            <div className="flex justify-between text-lg font-bold text-gray-900 receipt-text mb-6">
               <span>TOTAL PAID</span>
               <span>₹{scannedOrder.total.toFixed(2)}</span>
             </div>
@@ -424,11 +367,11 @@ export const ScannerPage: React.FC = () => {
                 </div>
               )}
               
-              <p className="text-xs text-slate-400 mt-4 receipt-text">Thank you!</p>
+              <p className="text-xs text-gray-500 mt-4 receipt-text">Thank you!</p>
             </div>
 
             {/* Actions (Hidden in Print) */}
-            <div className="flex flex-col gap-3 pt-2 no-print border-t border-slate-800/80 mt-6 pt-6">
+            <div className="flex flex-col gap-3 pt-2 no-print border-t border-gray-200 mt-6 pt-6">
               {!scannedOrder.billProcessed && (
                 <button
                   onClick={handleProcessBill}
@@ -443,13 +386,13 @@ export const ScannerPage: React.FC = () => {
               <div className="flex gap-3">
                 <button
                   onClick={handlePrint}
-                  className="flex-1 px-4 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/10"
+                  className="flex-1 px-4 py-3 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-green-500/10"
                 >
                   <Printer className="w-4 h-4" /> Print Bill
                 </button>
                 <button
                   onClick={resetScanner}
-                  className="flex-1 px-4 py-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-all"
+                  className="flex-1 px-4 py-3 bg-white hover:bg-gray-100 border border-gray-200 hover:border-gray-300 text-gray-700 font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-all"
                 >
                   <Scan className="w-4 h-4" /> Scan Another
                 </button>
@@ -462,40 +405,39 @@ export const ScannerPage: React.FC = () => {
         {!scannedOrder && (
           <div className="grid grid-cols-1 gap-6 print:hidden">
             
-            {/* Deep Diagnostic Panel */}
-            <Card className="bg-slate-950/80 border-slate-700">
-              <CardHeader className="pb-3 border-b border-slate-800/80">
-                <div className="flex items-center gap-2 text-sky-400">
-                  <Settings className="w-4 h-4" />
-                  <CardTitle className="text-sm">Camera Diagnostics</CardTitle>
+            {/* Camera Setup & Scanner */}
+            <Card className="bg-gray-50 border-gray-200">
+              <CardHeader className="pb-3 border-b border-gray-200">
+                <div className="flex items-center gap-2 text-green-600">
+                  <Scan className="w-4 h-4" />
+                  <CardTitle className="text-sm">QR Code Scanner</CardTitle>
                 </div>
               </CardHeader>
-              <CardContent className="pt-4 space-y-4">
-                
+              <CardContent className="pt-6 space-y-4">
                 {/* 1. Request Permission */}
                 <div className="flex items-center justify-between gap-4">
                   <button 
                     onClick={requestPermissionAndEnumerate}
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg text-slate-200 transition-colors"
+                    className="px-4 py-2 bg-white border border-gray-200 hover:bg-gray-100 text-xs font-semibold rounded-lg text-gray-900 transition-colors"
                   >
                     1. Enumerate Devices
                   </button>
-                  <div className="text-[11px] font-mono text-slate-400">
-                    Perm: <span className={cameraPermission === 'Granted' ? 'text-emerald-400' : 'text-amber-400'}>{cameraPermission}</span>
+                  <div className="text-[11px] font-mono text-gray-500">
+                    Perm: <span className={cameraPermission === 'Granted' ? 'text-emerald-400' : 'text-gray-500'}>{cameraPermission}</span>
                   </div>
                 </div>
 
                 {/* 2. Device Selection */}
                 {devices.length > 0 && (
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Select Camera</label>
+                    <label className="text-[10px] uppercase font-bold text-gray-400">Select Camera</label>
                     <select 
                       value={selectedDeviceId}
                       onChange={(e) => {
                         setSelectedDeviceId(e.target.value);
                         stopAll();
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 text-slate-200 text-sm rounded-lg p-2 focus:ring-1 focus:ring-sky-500 outline-none"
+                      className="w-full bg-white border border-gray-300 text-gray-900 text-sm rounded-lg p-2 focus:ring-1 focus:ring-green-500 outline-none"
                     >
                       {devices.map((d, i) => (
                         <option key={d.deviceId} value={d.deviceId}>
@@ -514,83 +456,34 @@ export const ScannerPage: React.FC = () => {
                    </div>
                 )}
 
-                {/* 3. Raw Stream Testing */}
-                <div className="flex gap-2">
-                   <button 
-                     onClick={() => startRawTest()}
-                     disabled={mode === 'raw'}
-                     className="flex-1 px-3 py-2 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-                   >
-                     2. Test Raw Camera
-                   </button>
-                   <button 
-                     onClick={stopAll}
-                     disabled={mode === 'idle'}
-                     className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-rose-400 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-                   >
-                     Stop All
-                   </button>
-                </div>
-
-                {/* Raw Stream Output */}
-                {mode === 'raw' && (
-                  <div className="bg-black border border-slate-700 rounded-xl overflow-hidden mt-4">
-                     <video 
-                       ref={videoRef}
-                       autoPlay 
-                       playsInline 
-                       muted
-                       className="w-full h-auto object-contain max-h-64" 
-                     />
-                     <div className="p-2 bg-slate-900 text-[10px] font-mono text-slate-400 grid grid-cols-2 gap-1 border-t border-slate-800">
-                        <span>srcObject: {videoStats.srcObject}</span>
-                        <span>readyState: {videoStats.readyState}</span>
-                        <span>Width: {videoStats.videoWidth}</span>
-                        <span>Height: {videoStats.videoHeight}</span>
-                        <span>Paused: {videoStats.paused ? 'Yes' : 'No'}</span>
-                     </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Actual QR Scanner Mode */}
-            <Card className="bg-slate-950/60 border-slate-800">
-              <CardContent className="pt-6 space-y-4">
-                <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-3 flex gap-2 items-start">
-                   <Info className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />
-                   <div className="text-xs text-amber-200/80">
-                     Ensure the raw camera preview above works perfectly before starting the QR scanner.
-                   </div>
-                </div>
-
+                {/* Actual QR Scanner Mode */}
                 {mode === 'qr' ? (
                   <div className="flex flex-col items-center">
                     <div className="w-full flex justify-between items-center mb-3">
-                       <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">QR Scanner Active</span>
+                       <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">QR Scanner Active</span>
                        <button onClick={stopAll} className="text-xs text-rose-400 font-bold hover:text-rose-300">Cancel</button>
                     </div>
                     {/* HTML5 QrCode attaches to this div */}
-                    <div id="qr-reader" className="w-full max-w-sm rounded-xl overflow-hidden bg-black border-2 border-amber-500/50 shadow-lg shadow-amber-500/10" />
+                    <div id="qr-reader" className="w-full max-w-sm rounded-xl overflow-hidden bg-black border-2 border-green-400 shadow-lg shadow-green-500/10" />
                   </div>
                 ) : (
                   <button
                     onClick={startQrMode}
-                    className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/20"
+                    className="w-full mt-4 py-4 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-black rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-green-500/20"
                   >
-                    3. Start QR Scanner
+                    2. Start QR Scanner
                   </button>
                 )}
               </CardContent>
             </Card>
 
             {/* Manual Token Entry Form */}
-            <Card className="bg-slate-950/60 border-slate-800">
+            <Card className="bg-gray-50 border-gray-200">
               <CardContent className="pt-6">
                 <form onSubmit={handleManualSubmit} className="space-y-4">
                   <div className="flex flex-col gap-2">
-                    <label htmlFor="token" className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                      <Keyboard className="w-3.5 h-3.5 text-slate-400" />
+                    <label htmlFor="token" className="text-[11px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Keyboard className="w-3.5 h-3.5 text-gray-500" />
                       Manual Token / Scanned Barcode Input
                     </label>
                     <div className="relative">
@@ -601,11 +494,11 @@ export const ScannerPage: React.FC = () => {
                         value={token}
                         onChange={(e) => setToken(e.target.value)}
                         placeholder="Enter collection token manually..."
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-xl text-sm font-semibold text-slate-200 placeholder:text-slate-600 transition-colors"
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 focus:border-green-600 focus:ring-1 focus:ring-green-500/30 rounded-xl text-sm font-semibold text-gray-900 placeholder:text-slate-600 transition-colors"
                         disabled={validating}
                       />
                       {validating && (
-                        <div className="absolute right-3.5 top-3.5 text-amber-500">
+                        <div className="absolute right-3.5 top-3.5 text-green-600">
                           <Loader2 className="w-4 h-4 animate-spin" />
                         </div>
                       )}
@@ -614,7 +507,7 @@ export const ScannerPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={!token.trim() || validating}
-                    className="w-full py-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 font-semibold rounded-xl text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full py-3 bg-white hover:bg-gray-100 border border-gray-200 hover:border-gray-300 text-gray-900 font-semibold rounded-xl text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Validate Token
                   </button>

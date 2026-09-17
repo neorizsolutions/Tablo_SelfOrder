@@ -79,7 +79,7 @@ export const ReportsDashboardPage: React.FC = () => {
   const renderChart = () => {
     if (!reports?.dailySales || reports.dailySales.length === 0) {
       return (
-        <div className="h-60 flex items-center justify-center text-slate-500 text-xs">
+        <div className="h-60 flex items-center justify-center text-gray-400 text-xs">
           No daily sales statistics available for this range.
         </div>
       );
@@ -107,7 +107,7 @@ export const ReportsDashboardPage: React.FC = () => {
 
     return (
       <div className="relative w-full overflow-x-auto select-none">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[500px] h-60 text-slate-400">
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[500px] h-60 text-gray-500">
           {/* Grids */}
           {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
             const y = padding + ratio * (height - padding * 2);
@@ -200,7 +200,7 @@ export const ReportsDashboardPage: React.FC = () => {
     <AppShell title="Reports & Performance">
       <div className="space-y-6">
         {/* Filter Toolbar */}
-        <div className="bg-slate-900/60 p-4 border border-slate-800 rounded-2xl flex flex-col lg:flex-row items-center justify-between gap-4 select-none">
+        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col lg:flex-row items-center justify-between gap-4 select-none">
           <div className="flex flex-wrap gap-2 w-full lg:w-auto">
             {(['today', 'yesterday', 'week', 'month', 'custom'] as const).map(type => (
               <button
@@ -209,7 +209,7 @@ export const ReportsDashboardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer ${
                   rangeType === type
                     ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/10'
-                    : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                    : 'bg-gray-50 text-gray-500 hover:text-gray-900 border border-gray-200'
                 }`}
               >
                 {type}
@@ -223,14 +223,14 @@ export const ReportsDashboardPage: React.FC = () => {
                 type="date"
                 value={startDate}
                 onChange={e => setStartDate(e.target.value)}
-                className="p-1.5 bg-slate-950 border border-slate-850 rounded-lg text-xs text-slate-200 focus:outline-none"
+                className="p-1.5 bg-gray-50 border border-slate-850 rounded-lg text-xs text-gray-900 focus:outline-none"
               />
-              <span className="text-slate-500 text-xs">—</span>
+              <span className="text-gray-400 text-xs">—</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={e => setEndDate(e.target.value)}
-                className="p-1.5 bg-slate-950 border border-slate-850 rounded-lg text-xs text-slate-200 focus:outline-none"
+                className="p-1.5 bg-gray-50 border border-slate-850 rounded-lg text-xs text-gray-900 focus:outline-none"
               />
             </div>
           )}
@@ -239,7 +239,7 @@ export const ReportsDashboardPage: React.FC = () => {
             <button
               onClick={loadReports}
               disabled={loading}
-              className="p-2 bg-slate-950/60 hover:bg-slate-850 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer disabled:opacity-50"
+              className="p-2 bg-gray-50 hover:bg-slate-850 rounded-xl border border-gray-200 text-gray-500 hover:text-gray-900 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -256,67 +256,67 @@ export const ReportsDashboardPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           <Card>
             <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Sales</span>
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Sales</span>
               <div className="p-2 bg-amber-500/10 rounded-lg text-amber-400">
                 <IndianRupee className="w-5 h-5" />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-slate-100">
+              <div className="text-2xl font-black text-gray-900">
                 {loading ? '...' : `₹${(reports?.totalRevenue ?? 0).toFixed(2)}`}
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 uppercase tracking-wider">Authoritative Gross Revenue</p>
+              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Authoritative Gross Revenue</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Orders</span>
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Orders</span>
               <div className="p-2 bg-sky-500/10 rounded-lg text-sky-400">
                 <ShoppingBag className="w-5 h-5" />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-slate-100">
+              <div className="text-2xl font-black text-gray-900">
                 {loading ? '...' : reports?.totalOrders ?? 0}
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 uppercase tracking-wider">Gross counts processed</p>
+              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Gross counts processed</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Completed</span>
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Completed</span>
               <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-400">
                 <CheckCircle className="w-5 h-5" />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-slate-100">
+              <div className="text-2xl font-black text-gray-900">
                 {loading ? '...' : reports?.completedOrders ?? 0}
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 uppercase tracking-wider">Orders collected at counter</p>
+              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Orders collected at counter</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pending Handover</span>
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pending Handover</span>
               <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400">
                 <Clock className="w-5 h-5" />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-slate-100">
+              <div className="text-2xl font-black text-gray-900">
                 {loading ? '...' : reports?.pendingOrders ?? 0}
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 uppercase tracking-wider">Paid / preparing orders queue</p>
+              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Paid / preparing orders queue</p>
             </CardContent>
           </Card>
         </div>
 
         {/* Daily Sales Chart */}
-        <Card className="bg-slate-950/40 backdrop-blur-md">
+        <Card className="bg-gray-50 backdrop-blur-md">
           <CardHeader>
             <div>
               <CardTitle className="text-base flex items-center gap-2">
@@ -327,7 +327,7 @@ export const ReportsDashboardPage: React.FC = () => {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <div className="h-60 flex items-center justify-center text-slate-500 text-sm">
+              <div className="h-60 flex items-center justify-center text-gray-400 text-sm">
                 <RefreshCw className="w-6 h-6 animate-spin mr-2" /> Loading timeline data...
               </div>
             ) : (
@@ -339,29 +339,29 @@ export const ReportsDashboardPage: React.FC = () => {
         {/* Bottom Details Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Top Selling Items */}
-          <Card className="bg-slate-950/40">
+          <Card className="bg-gray-50">
             <CardHeader>
               <CardTitle className="text-sm">Popular Menu Items</CardTitle>
               <CardDescription>Highest quantities ordered within range</CardDescription>
             </CardHeader>
             <CardContent>
               {loading ? (
-                <p className="text-xs text-slate-500">Loading top products...</p>
+                <p className="text-xs text-gray-400">Loading top products...</p>
               ) : !reports?.popularItems || reports.popularItems.length === 0 ? (
-                <p className="text-xs text-slate-500">No items records found.</p>
+                <p className="text-xs text-gray-400">No items records found.</p>
               ) : (
                 <div className="divide-y divide-slate-800/60">
                   {reports.popularItems.map((item, idx) => (
                     <div key={idx} className="flex justify-between items-center py-2.5 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded bg-slate-900 border border-slate-800 flex items-center justify-center font-bold text-slate-400">
+                        <span className="w-5 h-5 rounded bg-white border border-gray-200 flex items-center justify-center font-bold text-gray-500">
                           {idx + 1}
                         </span>
-                        <span className="font-semibold text-slate-200">{item.itemName}</span>
+                        <span className="font-semibold text-gray-900">{item.itemName}</span>
                       </div>
                       <div className="flex items-center gap-4">
-                        <span className="text-slate-400">{item.quantity} units</span>
-                        <span className="font-bold text-slate-100">₹{item.totalSales.toFixed(2)}</span>
+                        <span className="text-gray-500">{item.quantity} units</span>
+                        <span className="font-bold text-gray-900">₹{item.totalSales.toFixed(2)}</span>
                       </div>
                     </div>
                   ))}
@@ -371,25 +371,25 @@ export const ReportsDashboardPage: React.FC = () => {
           </Card>
 
           {/* Payment Gateways Breakdown */}
-          <Card className="bg-slate-950/40">
+          <Card className="bg-gray-50">
             <CardHeader>
               <CardTitle className="text-sm">Gateway Payments Breakdown</CardTitle>
               <CardDescription>Payment status summaries grouped by methods</CardDescription>
             </CardHeader>
             <CardContent>
               {loading ? (
-                <p className="text-xs text-slate-500">Loading payment distribution...</p>
+                <p className="text-xs text-gray-400">Loading payment distribution...</p>
               ) : !reports?.paymentSummary || reports.paymentSummary.length === 0 ? (
-                <p className="text-xs text-slate-500">No payment transaction records found.</p>
+                <p className="text-xs text-gray-400">No payment transaction records found.</p>
               ) : (
                 <div className="divide-y divide-slate-800/60">
                   {reports.paymentSummary.map((p, idx) => (
                     <div key={idx} className="flex justify-between items-center py-2.5 text-xs">
                       <div>
-                        <span className="font-semibold text-slate-200 capitalize">{p.gateway}</span>
-                        <span className="text-[10px] text-slate-500 block">{p.count} payments</span>
+                        <span className="font-semibold text-gray-900 capitalize">{p.gateway}</span>
+                        <span className="text-[10px] text-gray-400 block">{p.count} payments</span>
                       </div>
-                      <span className="font-bold text-slate-100">₹{p.totalAmount.toFixed(2)}</span>
+                      <span className="font-bold text-gray-900">₹{p.totalAmount.toFixed(2)}</span>
                     </div>
                   ))}
                 </div>

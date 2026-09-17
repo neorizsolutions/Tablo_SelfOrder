@@ -11,7 +11,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, title = 'Dashboard
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-slate-950 print:bg-white text-slate-100 print:text-black flex flex-col md:flex-row antialiased selection:bg-amber-500 selection:text-slate-950">
+    <div className="min-h-screen bg-gray-50 print:bg-white text-gray-900 print:text-black flex flex-col md:flex-row antialiased selection:bg-green-500 selection:text-white">
       {/* Sidebar */}
       <div className="print:hidden">
         <Sidebar isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />

@@ -49,28 +49,28 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4 sm:p-6 select-none relative overflow-hidden">
+    <div className="min-h-screen bg-gray-50 flex flex-col justify-center items-center p-4 sm:p-6 select-none relative overflow-hidden">
       {/* Subtle background glow */}
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-slate-800/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -top-40 -left-40 w-96 h-96 bg-green-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-gray-200/50 rounded-full blur-3xl pointer-events-none" />
 
       {/* Container */}
       <div className="w-full max-w-md space-y-8 relative z-10">
         {/* Brand Header */}
         <div className="text-center flex flex-col items-center">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center font-black text-slate-950 text-2xl shadow-xl shadow-amber-500/20 mb-3">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-green-600 to-green-500 flex items-center justify-center font-black text-white text-2xl shadow-xl shadow-green-500/20 mb-3">
             T
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
             Welcome to Tablo
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-gray-500 mt-1">
             Restaurant Management System
           </p>
         </div>
 
         {/* Form Card */}
-        <div className="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
+        <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-8 shadow-xl backdrop-blur-md">
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             {/* Global Errors Alert */}
             {(validationError || authError) && (
@@ -91,7 +91,7 @@ export const LoginPage: React.FC = () => {
                 if (validationError) setValidationError(null);
                 if (authError) clearError();
               }}
-              leftIcon={<Mail className="w-4 h-4 text-slate-400" />}
+              leftIcon={<Mail className="w-4 h-4 text-gray-400" />}
               autoComplete="email"
               autoFocus
               required
@@ -113,12 +113,12 @@ export const LoginPage: React.FC = () => {
 
             {/* Remember Me */}
             <div className="flex items-center justify-between text-xs">
-              <label className="flex items-center gap-2 text-slate-400 cursor-pointer hover:text-slate-300">
+              <label className="flex items-center gap-2 text-gray-500 cursor-pointer hover:text-gray-700">
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={e => setRememberMe(e.target.checked)}
-                  className="rounded border-slate-800 bg-slate-950 text-amber-500 focus:ring-amber-500/30 w-4 h-4"
+                  className="rounded border-gray-300 bg-white text-green-600 focus:ring-green-500 w-4 h-4"
                 />
                 <span>Remember this device</span>
               </label>
@@ -139,7 +139,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Footer info */}
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-gray-400">
           Tablo Restaurant SaaS • Secure Authentication
         </p>
       </div>

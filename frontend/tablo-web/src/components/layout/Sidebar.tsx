@@ -107,19 +107,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   });
 
   const content = (
-    <aside className="w-64 h-full bg-slate-900 border-r border-slate-800 flex flex-col justify-between select-none">
+    <aside className="w-64 h-full bg-white border-r border-gray-200 flex flex-col justify-between select-none">
       {/* Header / Brand */}
       <div>
-        <div className="h-16 px-6 flex items-center justify-between border-b border-slate-800/80">
+        <div className="h-16 px-6 flex items-center justify-between border-b border-gray-100">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center font-black text-slate-950 text-lg shadow-lg shadow-amber-500/20">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-green-600 to-green-500 flex items-center justify-center font-black text-white text-lg shadow-lg shadow-green-500/20">
               T
             </div>
             <div>
-              <h1 className="font-extrabold text-lg text-slate-100 tracking-tight leading-none">
+              <h1 className="font-extrabold text-lg text-gray-900 tracking-tight leading-none">
                 TABLO
               </h1>
-              <span className="text-[10px] text-amber-400 font-semibold uppercase tracking-wider">
+              <span className="text-[10px] text-green-600 font-semibold uppercase tracking-wider">
                 Restaurant SaaS
               </span>
             </div>
@@ -128,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           {/* Close button for mobile */}
           <button
             onClick={onClose}
-            className="md:hidden text-slate-400 hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-800"
+            className="md:hidden text-gray-400 hover:text-gray-900 p-1.5 rounded-lg hover:bg-gray-100"
           >
             <X className="w-5 h-5" />
           </button>
@@ -136,28 +136,28 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         {/* Tenant Banner if available */}
         {tenant && userRole !== 'PlatformAdmin' && (
-          <div className="mx-4 mt-4 p-3 bg-slate-950/60 rounded-lg border border-slate-800/80 flex items-center gap-2.5">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="mx-4 mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-2.5">
+            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
             <div className="truncate">
-              <p className="text-xs font-semibold text-slate-200 truncate">{tenant.name}</p>
-              <p className="text-[10px] text-slate-500 font-mono">Active Restaurant</p>
+              <p className="text-xs font-semibold text-gray-900 truncate">{tenant.name}</p>
+              <p className="text-[10px] text-gray-500 font-mono">Active Restaurant</p>
             </div>
           </div>
         )}
         
         {userRole === 'PlatformAdmin' && (
-          <div className="mx-4 mt-4 p-3 bg-purple-900/30 rounded-lg border border-purple-500/30 flex items-center gap-2.5">
-            <Shield className="w-4 h-4 text-purple-400" />
+          <div className="mx-4 mt-4 p-3 bg-purple-50 rounded-lg border border-purple-200 flex items-center gap-2.5">
+            <Shield className="w-4 h-4 text-purple-600" />
             <div className="truncate">
-              <p className="text-xs font-semibold text-purple-200 truncate">Platform Admin</p>
-              <p className="text-[10px] text-purple-400 font-mono">Super Access</p>
+              <p className="text-xs font-semibold text-purple-900 truncate">Platform Admin</p>
+              <p className="text-[10px] text-purple-700 font-mono">Super Access</p>
             </div>
           </div>
         )}
 
         {/* Navigation items */}
         <nav className="px-3 py-4 space-y-1">
-          <p className="px-3 pb-2 text-[10px] font-bold text-slate-500 tracking-wider uppercase">
+          <p className="px-3 pb-2 text-[10px] font-bold text-gray-500 tracking-wider uppercase">
             Navigation
           </p>
           {filteredNavItems.map(item => (
@@ -170,8 +170,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               className={({ isActive }) =>
                 `flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all group ${
                   isActive
-                    ? 'bg-amber-500/10 text-amber-400 font-semibold border border-amber-500/20'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    ? 'bg-green-50 text-green-700 font-semibold border border-green-200'
+                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                 }`
               }
             >
@@ -190,21 +190,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       </div>
 
       {/* User Section at bottom */}
-      <div className="p-4 border-t border-slate-800/80 bg-slate-950/30">
+      <div className="p-4 border-t border-gray-200 bg-gray-50">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Avatar name={user?.name || user?.email || 'User'} size="md" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-200 truncate leading-snug">
+              <p className="text-sm font-semibold text-gray-900 truncate leading-snug">
                 {user?.name || 'User'}
               </p>
-              <p className="text-xs text-slate-500 truncate">{user?.role || 'Staff'}</p>
+              <p className="text-xs text-gray-500 truncate">{user?.role || 'Staff'}</p>
             </div>
           </div>
           <button
             onClick={() => logout()}
             title="Log out"
-            className="text-slate-400 hover:text-rose-400 p-2 rounded-lg hover:bg-rose-500/10 transition-colors"
+            className="text-gray-400 hover:text-red-600 p-2 rounded-lg hover:bg-red-50 transition-colors"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -222,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       {isOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm transition-opacity"
             onClick={onClose}
           />
           <div className="relative z-10">{content}</div>

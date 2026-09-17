@@ -122,8 +122,8 @@ export const RestaurantSettingsPage: React.FC = () => {
     <AppShell title="Restaurant Configurations">
       <div className="space-y-6">
         {loading ? (
-          <div className="text-center py-12 text-slate-500 text-sm print:hidden">
-            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-amber-500" />
+          <div className="text-center py-12 text-gray-400 text-sm print:hidden">
+            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-green-600" />
             Loading restaurant details...
           </div>
         ) : (
@@ -133,10 +133,10 @@ export const RestaurantSettingsPage: React.FC = () => {
             {/* Form column */}
             <div className="lg:col-span-2">
               <form onSubmit={handleSubmit}>
-                <Card className="bg-slate-950/40 border-slate-800/80">
-                  <CardHeader className="border-b border-slate-800/80 pb-3">
+                <Card className="bg-gray-50 border-gray-200">
+                  <CardHeader className="border-b border-gray-200 pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
-                      <Settings className="w-5 h-5 text-amber-500" /> General Settings
+                      <Settings className="w-5 h-5 text-green-600" /> General Settings
                     </CardTitle>
                     <CardDescription>Configure localization rules, taxes, and service fees</CardDescription>
                   </CardHeader>
@@ -150,23 +150,23 @@ export const RestaurantSettingsPage: React.FC = () => {
                     {/* Localization settings */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-slate-500">Base Currency</label>
+                        <label className="text-[10px] uppercase font-bold text-gray-400">Base Currency</label>
                         <input
                           type="text"
                           required
                           value={currency}
                           onChange={e => setCurrency(e.target.value)}
-                          className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                          className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-slate-500">Business Timezone</label>
+                        <label className="text-[10px] uppercase font-bold text-gray-400">Business Timezone</label>
                         <input
                           type="text"
                           required
                           value={timezone}
                           onChange={e => setTimezone(e.target.value)}
-                          className="w-full p-2.5 bg-slate-950 text-slate-200 text-sm border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500"
+                          className="w-full p-2.5 bg-gray-50 text-gray-900 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-green-600"
                         />
                       </div>
                     </div>
@@ -176,14 +176,14 @@ export const RestaurantSettingsPage: React.FC = () => {
                       {/* Ordering Toggle */}
                       <div className="flex justify-between items-center py-3">
                         <div>
-                          <span className="text-xs font-semibold text-slate-200 block">Self-Service Guest Ordering</span>
-                          <span className="text-[10px] text-slate-500">Toggle whether customer QR links allow checkouts</span>
+                          <span className="text-xs font-semibold text-gray-900 block">Self-Service Guest Ordering</span>
+                          <span className="text-[10px] text-gray-400">Toggle whether customer QR links allow checkouts</span>
                         </div>
                         <input
                           type="checkbox"
                           checked={orderingEnabled}
                           onChange={e => setOrderingEnabled(e.target.checked)}
-                          className="w-9 h-5 rounded-full bg-slate-800 checked:bg-amber-500 cursor-pointer appearance-none relative before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-slate-100 before:top-0.5 before:left-0.5 before:transition-all checked:before:translate-x-4"
+                          className="w-9 h-5 rounded-full bg-gray-100 checked:bg-green-600 cursor-pointer appearance-none relative before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-slate-100 before:top-0.5 before:left-0.5 before:transition-all checked:before:translate-x-4"
                         />
                       </div>
 
@@ -191,25 +191,25 @@ export const RestaurantSettingsPage: React.FC = () => {
                       <div className="py-3.5 space-y-3">
                         <div className="flex justify-between items-center">
                           <div>
-                            <span className="text-xs font-semibold text-slate-200 block">Enable Goods & Services Tax (GST)</span>
-                            <span className="text-[10px] text-slate-500">Enable tax calculations at customer checkout</span>
+                            <span className="text-xs font-semibold text-gray-900 block">Enable Goods & Services Tax (GST)</span>
+                            <span className="text-[10px] text-gray-400">Enable tax calculations at customer checkout</span>
                           </div>
                           <input
                             type="checkbox"
                             checked={taxEnabled}
                             onChange={e => setTaxEnabled(e.target.checked)}
-                            className="w-9 h-5 rounded-full bg-slate-800 checked:bg-amber-500 cursor-pointer appearance-none relative before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-slate-100 before:top-0.5 before:left-0.5 before:transition-all checked:before:translate-x-4"
+                            className="w-9 h-5 rounded-full bg-gray-100 checked:bg-green-600 cursor-pointer appearance-none relative before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-slate-100 before:top-0.5 before:left-0.5 before:transition-all checked:before:translate-x-4"
                           />
                         </div>
                         {taxEnabled && (
                           <div className="w-1/2 space-y-1 pl-1">
-                            <label className="text-[9px] uppercase font-bold text-slate-500">Tax Rate Percentage (%)</label>
+                            <label className="text-[9px] uppercase font-bold text-gray-400">Tax Rate Percentage (%)</label>
                             <input
                               type="number"
                               step="0.01"
                               value={taxRate}
                               onChange={e => setTaxRate(e.target.value)}
-                              className="w-full p-2 bg-slate-950 text-slate-200 text-xs border border-slate-850 rounded-xl focus:outline-none"
+                              className="w-full p-2 bg-gray-50 text-gray-900 text-xs border border-gray-200 rounded-xl focus:outline-none"
                             />
                           </div>
                         )}
@@ -219,25 +219,25 @@ export const RestaurantSettingsPage: React.FC = () => {
                       <div className="py-3.5 space-y-3">
                         <div className="flex justify-between items-center">
                           <div>
-                            <span className="text-xs font-semibold text-slate-200 block">Enable Service Charges</span>
-                            <span className="text-[10px] text-slate-500">Apply operational fees or service charges to checkout totals</span>
+                            <span className="text-xs font-semibold text-gray-900 block">Enable Service Charges</span>
+                            <span className="text-[10px] text-gray-400">Apply operational fees or service charges to checkout totals</span>
                           </div>
                           <input
                             type="checkbox"
                             checked={serviceChargeEnabled}
                             onChange={e => setServiceChargeEnabled(e.target.checked)}
-                            className="w-9 h-5 rounded-full bg-slate-800 checked:bg-amber-500 cursor-pointer appearance-none relative before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-slate-100 before:top-0.5 before:left-0.5 before:transition-all checked:before:translate-x-4"
+                            className="w-9 h-5 rounded-full bg-gray-100 checked:bg-green-600 cursor-pointer appearance-none relative before:content-[''] before:absolute before:w-4 before:h-4 before:rounded-full before:bg-slate-100 before:top-0.5 before:left-0.5 before:transition-all checked:before:translate-x-4"
                           />
                         </div>
                         {serviceChargeEnabled && (
                           <div className="w-1/2 space-y-1 pl-1">
-                            <label className="text-[9px] uppercase font-bold text-slate-500">Fee Percentage (%)</label>
+                            <label className="text-[9px] uppercase font-bold text-gray-400">Fee Percentage (%)</label>
                             <input
                               type="number"
                               step="0.01"
                               value={serviceChargeRate}
                               onChange={e => setServiceChargeRate(e.target.value)}
-                              className="w-full p-2 bg-slate-950 text-slate-200 text-xs border border-slate-850 rounded-xl focus:outline-none"
+                              className="w-full p-2 bg-gray-50 text-gray-900 text-xs border border-gray-200 rounded-xl focus:outline-none"
                             />
                           </div>
                         )}
@@ -249,8 +249,8 @@ export const RestaurantSettingsPage: React.FC = () => {
                       <div className="py-3.5 space-y-3">
                         <div className="flex justify-between items-center">
                           <div>
-                            <span className="text-xs font-semibold text-slate-200 block">Razorpay Payment Gateway</span>
-                            <span className="text-[10px] text-slate-500">Configure Razorpay credentials for customer payments</span>
+                            <span className="text-xs font-semibold text-gray-900 block">Razorpay Payment Gateway</span>
+                            <span className="text-[10px] text-gray-400">Configure Razorpay credentials for customer payments</span>
                           </div>
                           <div className="flex items-center gap-2">
                             {settings?.paymentConfigured && !showPaymentFields && (
@@ -261,7 +261,7 @@ export const RestaurantSettingsPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setShowPaymentFields(v => !v)}
-                              className="text-[10px] text-amber-400 hover:text-amber-300 underline cursor-pointer"
+                              className="text-[10px] text-green-600 hover:text-green-500 underline cursor-pointer"
                             >
                               {showPaymentFields ? 'Cancel' : settings?.paymentConfigured ? 'Update' : 'Configure'}
                             </button>
@@ -269,14 +269,14 @@ export const RestaurantSettingsPage: React.FC = () => {
                         </div>
 
                         {showPaymentFields && (
-                          <div className="space-y-3 p-3 bg-slate-950/60 rounded-xl border border-slate-800/60">
-                            <div className="bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-xl p-2.5 text-[10px]">
+                          <div className="space-y-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
+                            <div className="bg-green-50 border border-green-200 text-green-600 rounded-xl p-2.5 text-[10px]">
                               🔒 Credentials are encrypted at rest. Leave fields empty to keep existing values.
                               API secrets are never returned to the browser.
                             </div>
 
                             <div className="space-y-1">
-                              <label className="text-[9px] uppercase font-bold text-slate-500 block">
+                              <label className="text-[9px] uppercase font-bold text-gray-400 block">
                                 Razorpay Key ID (rzp_test_... or rzp_live_...)
                               </label>
                               <input
@@ -284,13 +284,13 @@ export const RestaurantSettingsPage: React.FC = () => {
                                 placeholder={settings?.paymentConfigured ? '••••••••• (leave empty to keep existing)' : 'rzp_test_xxxxxxxxxx'}
                                 value={paymentApiKey}
                                 onChange={e => setPaymentApiKey(e.target.value)}
-                                className="w-full p-2 bg-slate-950 text-slate-200 text-xs border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500 font-mono"
+                                className="w-full p-2 bg-gray-50 text-gray-900 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-green-600 font-mono"
                                 autoComplete="off"
                               />
                             </div>
 
                             <div className="space-y-1">
-                              <label className="text-[9px] uppercase font-bold text-slate-500 block">
+                              <label className="text-[9px] uppercase font-bold text-gray-400 block">
                                 Razorpay Key Secret (write-only)
                               </label>
                               <input
@@ -298,13 +298,13 @@ export const RestaurantSettingsPage: React.FC = () => {
                                 placeholder={settings?.paymentConfigured ? '••••••••• (leave empty to keep existing)' : 'Enter Key Secret'}
                                 value={paymentApiSecret}
                                 onChange={e => setPaymentApiSecret(e.target.value)}
-                                className="w-full p-2 bg-slate-950 text-slate-200 text-xs border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500 font-mono"
+                                className="w-full p-2 bg-gray-50 text-gray-900 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-green-600 font-mono"
                                 autoComplete="new-password"
                               />
                             </div>
 
                             <div className="space-y-1">
-                              <label className="text-[9px] uppercase font-bold text-slate-500 block">
+                              <label className="text-[9px] uppercase font-bold text-gray-400 block">
                                 Webhook Secret (from Razorpay dashboard)
                               </label>
                               <input
@@ -312,12 +312,12 @@ export const RestaurantSettingsPage: React.FC = () => {
                                 placeholder={settings?.paymentConfigured ? '••••••••• (leave empty to keep existing)' : 'Enter Webhook Secret'}
                                 value={paymentWebhookSecret}
                                 onChange={e => setPaymentWebhookSecret(e.target.value)}
-                                className="w-full p-2 bg-slate-950 text-slate-200 text-xs border border-slate-850 rounded-xl focus:outline-none focus:border-amber-500 font-mono"
+                                className="w-full p-2 bg-gray-50 text-gray-900 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-green-600 font-mono"
                                 autoComplete="new-password"
                               />
                             </div>
 
-                            <p className="text-[9px] text-slate-500">
+                            <p className="text-[9px] text-gray-400">
                               Find these in your Razorpay Dashboard → Settings → API Keys & Webhooks.
                             </p>
                           </div>
@@ -328,7 +328,7 @@ export const RestaurantSettingsPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/10"
+                      className="w-full mt-2 py-3 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-green-500/10"
                     >
                       <Save className="w-4 h-4" /> {saving ? 'Saving changes...' : 'Save Settings'}
                     </button>
@@ -339,10 +339,10 @@ export const RestaurantSettingsPage: React.FC = () => {
 
             {/* QR display column */}
             <div>
-              <Card className="bg-slate-950/40 border-slate-800/85">
+              <Card className="bg-gray-50 border-gray-200/85">
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
-                    <QrCode className="w-5 h-5 text-amber-500" /> Restaurant Common QR
+                    <QrCode className="w-5 h-5 text-green-600" /> Restaurant Common QR
                   </CardTitle>
                   <CardDescription>Print and place this QR on customer tables/standees</CardDescription>
                 </CardHeader>
@@ -352,24 +352,24 @@ export const RestaurantSettingsPage: React.FC = () => {
                       <QRCode value={menuLink} size={160} />
                     </div>
                   ) : (
-                    <div className="w-40 h-40 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-500 text-xs">
+                    <div className="w-40 h-40 rounded-2xl bg-white border border-gray-200 flex items-center justify-center text-gray-400 text-xs">
                       QR not available
                     </div>
                   )}
                   
                   {restaurantName && (
-                    <div className="mt-3 text-slate-200 font-bold text-sm">
+                    <div className="mt-3 text-gray-900 font-bold text-sm">
                       {restaurantName}
                     </div>
                   )}
                   
-                  <p className="mt-2 text-xs text-slate-400 max-w-[240px]">
+                  <p className="mt-2 text-xs text-gray-500 max-w-[240px]">
                     This QR opens the restaurant's public menu for customers to order.
                   </p>
 
                   <div className="mt-4 w-full text-left">
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Customer QR Link</span>
-                    <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 font-mono text-[10px] text-slate-400 break-all select-all select-none">
+                    <span className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Customer QR Link</span>
+                    <div className="p-2.5 bg-gray-50 rounded-xl border border-gray-200 font-mono text-[10px] text-gray-500 break-all select-all select-none">
                       {menuLink || '—'}
                     </div>
                   </div>
@@ -379,13 +379,13 @@ export const RestaurantSettingsPage: React.FC = () => {
                       href={menuLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all"
+                      className="flex-1 py-2 bg-white hover:bg-gray-100 border border-gray-200 text-gray-900 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all"
                     >
                       <Info className="w-3.5 h-3.5" /> View Menu
                     </a>
                     <button
                       onClick={() => window.print()}
-                      className="flex-1 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      className="flex-1 py-2 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" /> Print Sign
                     </button>
