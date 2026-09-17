@@ -31,6 +31,7 @@ export interface PublicMenuItemResponse {
   price: number;
   image: string | null;
   isAvailable: boolean;
+  availableStock?: number;
   displayOrder: number;
   stockTrackingEnabled: boolean;
   stockQuantity: number | null;

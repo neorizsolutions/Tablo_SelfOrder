@@ -18,11 +18,13 @@ namespace Tablo.Application.Services
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
+        private readonly IInventoryNotifier _inventoryNotifier;
 
-        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant)
+        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant, IInventoryNotifier inventoryNotifier)
         {
             _context = context;
             _currentTenant = currentTenant;
+            _inventoryNotifier = inventoryNotifier;
         }
 
         private Guid GetRequiredTenantId()
@@ -372,6 +374,24 @@ namespace Tablo.Application.Services
                     return existingOrder;
                 }
                 throw;
+            }
+
+            // SignalR broadcast of authoritative availability for stock-tracked items
+            // This runs strictly outside the database transaction, after a successful commit.
+            foreach (var normalizedItem in normalizedItems)
+            {
+                var menuItem = menuItems.First(mi => mi.Id == normalizedItem.MenuItemId);
+                if (menuItem.StockTrackingEnabled)
+                {
+                    var activeReservationsQuery = await _context.StockReservations
+                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                        .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc))
+                        .ToListAsync(cancellationToken);
+
+                    var activeReservationsCount = activeReservationsQuery.Sum(r => r.Quantity);
+                    var availableStock = (menuItem.StockQuantity ?? 0) - activeReservationsCount;
+                    await _inventoryNotifier.NotifyAvailabilityChangedAsync(tenantId, menuItem.Id, availableStock, activeReservationsQuery);
+                }
             }
 
             return order;

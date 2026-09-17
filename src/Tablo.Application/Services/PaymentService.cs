@@ -16,15 +16,18 @@ namespace Tablo.Application.Services
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
         private readonly IPaymentProviderFactory _providerFactory;
+        private readonly IInventoryNotifier _inventoryNotifier;
 
         public PaymentService(
             IApplicationDbContext context, 
             ICurrentTenant currentTenant,
-            IPaymentProviderFactory providerFactory)
+            IPaymentProviderFactory providerFactory,
+            IInventoryNotifier inventoryNotifier)
         {
             _context = context;
             _currentTenant = currentTenant;
             _providerFactory = providerFactory;
+            _inventoryNotifier = inventoryNotifier;
         }
 
         private Guid GetRequiredTenantId()
@@ -183,6 +186,33 @@ namespace Tablo.Application.Services
             payment.Order.LastModifiedUtc = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(cancellationToken);
+
+            // SignalR broadcast of authoritative availability for stock-tracked items consumed by this payment
+            if (webhookEvent.IsSuccess && payment.Status == PaymentStatus.Paid)
+            {
+                var orderItems = await _context.OrderItems
+                    .IgnoreQueryFilters()
+                    .Where(i => i.OrderId == payment.OrderId)
+                    .ToListAsync(cancellationToken);
+
+                var distinctMenuItemIds = orderItems.Select(i => i.MenuItemId).Distinct().ToList();
+                var menuItemsForBroadcast = await _context.MenuItems
+                    .IgnoreQueryFilters()
+                    .Where(m => distinctMenuItemIds.Contains(m.Id) && m.StockTrackingEnabled)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var menuItem in menuItemsForBroadcast)
+                {
+                    var activeReservationsQuery = await _context.StockReservations
+                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                        .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc))
+                        .ToListAsync(cancellationToken);
+                    
+                    var activeReservationsCount = activeReservationsQuery.Sum(r => r.Quantity);
+                    var availableStock = (menuItem.StockQuantity ?? 0) - activeReservationsCount;
+                    await _inventoryNotifier.NotifyAvailabilityChangedAsync(payment.RestaurantId, menuItem.Id, availableStock, activeReservationsQuery);
+                }
+            }
         }
 
         public async Task<VerifyPaymentResponse> VerifyPaymentAsync(VerifyPaymentRequest request, CancellationToken cancellationToken = default)
@@ -304,6 +334,28 @@ namespace Tablo.Application.Services
             payment.LastModifiedUtc = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(cancellationToken);
+
+            // Broadcast real-time availability updates for the permanently consumed items
+            if (reservations.Any())
+            {
+                var distinctMenuItemIds = reservations.Select(r => r.MenuItemId).Distinct().ToList();
+                var menuItemsForBroadcast = await _context.MenuItems
+                    .IgnoreQueryFilters()
+                    .Where(m => distinctMenuItemIds.Contains(m.Id) && m.StockTrackingEnabled)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var menuItem in menuItemsForBroadcast)
+                {
+                    var activeReservationsQuery = await _context.StockReservations
+                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                        .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc))
+                        .ToListAsync(cancellationToken);
+                        
+                    var activeReservationsCount = activeReservationsQuery.Sum(r => r.Quantity);
+                    var availableStock = (menuItem.StockQuantity ?? 0) - activeReservationsCount;
+                    await _inventoryNotifier.NotifyAvailabilityChangedAsync(order.RestaurantId, menuItem.Id, availableStock, activeReservationsQuery);
+                }
+            }
 
             var finalRestaurantName = (await _context.Restaurants
                 .IgnoreQueryFilters()

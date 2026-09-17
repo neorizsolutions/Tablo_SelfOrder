@@ -12,7 +12,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
+using Tablo.Api.Hubs;
 using Tablo.Api.Middleware;
+using Tablo.Api.Services;
 using Tablo.Application;
 using Tablo.Application.Common.Settings;
 using Tablo.Infrastructure;
@@ -66,6 +68,10 @@ namespace Tablo.Api
                 // Add layers dependency injection
                 builder.Services.AddApplicationServices();
                 builder.Services.AddInfrastructureServices(builder.Configuration);
+
+                // Register SignalR and dependencies
+                builder.Services.AddSignalR();
+                builder.Services.AddTransient<Tablo.Application.Common.Interfaces.IInventoryNotifier, SignalRInventoryNotifier>();
 
                 // Register HttpContextAccessor
                 builder.Services.AddHttpContextAccessor();
@@ -328,6 +334,7 @@ namespace Tablo.Api
 
                 app.MapControllers();
                 app.MapHealthChecks("/health");
+                app.MapHub<InventoryHub>("/hubs/inventory");
 
                 await app.RunAsync();
             }

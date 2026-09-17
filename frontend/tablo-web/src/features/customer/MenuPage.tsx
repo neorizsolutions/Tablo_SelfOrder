@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { fetchPublicMenu, createPublicOrder } from '../../services/api';
 import type { PublicMenuResponse, PublicMenuCategoryResponse, PublicMenuItemResponse } from '../../services/api';
 import { useCart } from '../../hooks/useCart';
+import { ENV } from '../../app/config/env';
 import './MenuPage.css';
 
 export default function MenuPage() {
@@ -39,6 +40,92 @@ export default function MenuPage() {
     });
   }, [qrToken]);
 
+  // Real-time SignalR inventory updates & client-side expiration reconciliation
+  const activeTimeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    if (!qrToken) return;
+    
+    let connection: any = null;
+    let isMounted = true;
+
+    async function initSignalR() {
+      try {
+        const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr');
+        const backendUrl = ENV.API_BASE_URL || 'http://localhost:5000';
+        
+        connection = new HubConnectionBuilder()
+          .withUrl(`${backendUrl}/hubs/inventory`)
+          .withAutomaticReconnect()
+          .configureLogging(LogLevel.Information)
+          .build();
+
+        await connection.start();
+        if (!isMounted) return;
+        
+        await connection.invoke('JoinRestaurantGroup', qrToken);
+        
+        connection.on('InventoryAvailabilityChanged', (evt: any) => {
+          setMenu(prev => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              categories: prev.categories.map(c => ({
+                ...c,
+                items: c.items.map(i => i.id === evt.menuItemId ? { ...i, availableStock: evt.availableStock } : i)
+              }))
+            };
+          });
+
+          // Client-side reconciliation for pending expirations
+          if (evt.pendingReservations && Array.isArray(evt.pendingReservations)) {
+            evt.pendingReservations.forEach((res: any) => {
+              const expiresAt = new Date(res.expiresAtUtc).getTime();
+              const delay = expiresAt - Date.now();
+              if (delay > 0) {
+                const timeoutId = setTimeout(() => {
+                  setMenu(prev => {
+                    if (!prev) return prev;
+                    return {
+                      ...prev,
+                      categories: prev.categories.map(c => ({
+                        ...c,
+                        items: c.items.map(i => {
+                          if (i.id === evt.menuItemId && typeof i.availableStock === 'number') {
+                            return { ...i, availableStock: i.availableStock + res.quantity };
+                          }
+                          return i;
+                        })
+                      }))
+                    };
+                  });
+                }, delay);
+                activeTimeouts.current.push(timeoutId);
+              }
+            });
+          }
+        });
+
+        connection.onreconnected(() => {
+          fetchPublicMenu(qrToken!).then(res => {
+            if (res.succeeded && res.data && isMounted) setMenu(res.data);
+          });
+        });
+      } catch (err) {
+        console.error('SignalR init failed:', err);
+      }
+    }
+
+    initSignalR();
+
+    return () => {
+      isMounted = false;
+      if (connection) connection.stop();
+      activeTimeouts.current.forEach(clearTimeout);
+      activeTimeouts.current = [];
+    };
+  }, [qrToken]);
+
   function scrollToCategory(id: string) {
     setActiveCategory(id);
     categoryRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -49,6 +136,17 @@ export default function MenuPage() {
   }
 
   function handleAddClick(item: PublicMenuItemResponse) {
+    if (item.stockTrackingEnabled) {
+      const currentStock = item.availableStock ?? item.stockQuantity;
+      if (currentStock !== null) {
+        const qty = getItemQty(item.id);
+        if (qty >= currentStock) {
+          alert(`Only ${currentStock} available.`);
+          return;
+        }
+      }
+    }
+
     if (item.modifiers && item.modifiers.length > 0) {
       setSelectedItemForModal(item);
       setSelectedModifiers(new Set());
@@ -58,6 +156,18 @@ export default function MenuPage() {
   }
 
   function handleModalAddToCart() {
+    if (!selectedItemForModal) return;
+    
+    if (selectedItemForModal.stockTrackingEnabled) {
+      const currentStock = selectedItemForModal.availableStock ?? selectedItemForModal.stockQuantity;
+      if (currentStock !== null) {
+        const qty = getItemQty(selectedItemForModal.id);
+        if (qty >= currentStock) {
+          alert(`Only ${currentStock} available.`);
+          return;
+        }
+      }
+    }
     if (!selectedItemForModal) return;
     
     const mods = (selectedItemForModal.modifiers || [])
@@ -86,7 +196,20 @@ export default function MenuPage() {
       setCheckoutError('Please provide your name and phone number.');
       return;
     }
-    if (!qrToken) return;
+    if (!qrToken || !menu) return;
+
+    // Phase 6: Checkout Validation against frontend-authoritative state
+    for (const cartItem of items) {
+      const itemDef = menu.categories.flatMap(c => c.items).find(x => x.id === cartItem.id);
+      if (itemDef?.stockTrackingEnabled) {
+        const currentStock = itemDef.availableStock ?? itemDef.stockQuantity;
+        if (currentStock !== null && cartItem.quantity > currentStock) {
+          setCheckoutError(`Only ${currentStock} × ${itemDef.name} are currently available. Please reduce the quantity.`);
+          setShowCart(true);
+          return;
+        }
+      }
+    }
     
     localStorage.setItem('tablo_customer_name', customerName.trim());
     localStorage.setItem('tablo_customer_phone', customerPhone.trim());
@@ -194,12 +317,19 @@ export default function MenuPage() {
             
             <div className="flex flex-col gap-4 mt-4">
               {(() => {
-                const availableItems = cat.items.filter(i => !i.stockTrackingEnabled || i.stockQuantity === null || i.stockQuantity > 0);
-                const soldOutItems = cat.items.filter(i => i.stockTrackingEnabled && i.stockQuantity !== null && i.stockQuantity <= 0);
+                const availableItems = cat.items.filter(i => {
+                  const currentStock = i.availableStock ?? i.stockQuantity;
+                  return !i.stockTrackingEnabled || currentStock === null || currentStock > 0;
+                });
+                const soldOutItems = cat.items.filter(i => {
+                  const currentStock = i.availableStock ?? i.stockQuantity;
+                  return i.stockTrackingEnabled && currentStock !== null && currentStock <= 0;
+                });
 
                 const renderItem = (item: PublicMenuItemResponse, isSoldOut: boolean) => {
                   const qty = getItemQty(item.id);
-                  const isLowStock = !isSoldOut && item.stockTrackingEnabled && item.stockQuantity !== null && item.lowStockThreshold !== null && item.stockQuantity <= item.lowStockThreshold;
+                  const currentStock = item.availableStock ?? item.stockQuantity;
+                  const isLowStock = !isSoldOut && item.stockTrackingEnabled && currentStock !== null && item.lowStockThreshold !== null && currentStock <= item.lowStockThreshold;
 
                   return (
                     <div key={item.id} className={`flex gap-4 p-4 rounded-2xl bg-neutral-900/50 border border-neutral-800/60 transition-all ${isSoldOut ? 'mp-item-card-sold-out' : 'hover:border-neutral-700 hover:bg-neutral-900'}`}>
@@ -215,7 +345,7 @@ export default function MenuPage() {
                             <h3 className="font-semibold text-neutral-200 leading-snug">{item.name}</h3>
                             {isLowStock && (
                               <span className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded whitespace-nowrap">
-                                Only {item.stockQuantity} left
+                                Only {currentStock} left
                               </span>
                             )}
                           </div>
@@ -239,11 +369,23 @@ export default function MenuPage() {
                               ADD
                             </button>
                           ) : (
-                            <div className="flex items-center gap-3 bg-neutral-800/80 border border-amber-500/30 rounded-full px-2 py-1">
-                              <span className="text-sm font-bold text-amber-500 pl-2">{qty}</span>
+                            <div className="flex items-center gap-1 bg-neutral-800/80 border border-amber-500/30 rounded-full px-1 py-1">
+                              {/* Minus Button for Main Menu Card */}
+                              <button
+                                className="w-6 h-6 flex items-center justify-center bg-neutral-700 text-neutral-200 rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
+                                onClick={() => {
+                                  // Find the first cart item matching this menu item ID and remove one quantity
+                                  // This is a simplified approach; if there are multiple modifiers, it removes from the first one found
+                                  const cartItem = items.find(i => i.id === item.id);
+                                  if (cartItem) removeItem(cartItem.cartItemId);
+                                }}
+                              >
+                                −
+                              </button>
+                              <span className="text-sm font-bold text-amber-500 px-2 min-w-[20px] text-center">{qty}</span>
                               <button
                                 className="w-6 h-6 flex items-center justify-center bg-amber-500 text-neutral-950 rounded-full font-bold leading-none disabled:opacity-40 active:scale-95 transition-transform"
-                                disabled={item.stockTrackingEnabled && item.stockQuantity !== null && qty >= item.stockQuantity}
+                                disabled={item.stockTrackingEnabled && currentStock !== null && qty >= currentStock}
                                 onClick={() => handleAddClick(item)}
                               >
                                 +
@@ -315,19 +457,33 @@ export default function MenuPage() {
                           ))}
                         </div>
                       )}
-                      <div className="flex items-center gap-4 self-end mt-2 bg-neutral-800 rounded-full px-1 py-1">
-                        <button className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors" onClick={() => removeItem(i.cartItemId)}>−</button>
-                        <span className="font-bold text-sm w-4 text-center">{i.quantity}</span>
-                        <button 
-                          className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-300" 
-                          disabled={(() => {
-                            const itemDef = menu.categories.flatMap(c => c.items).find(x => x.id === i.id);
-                            return itemDef?.stockTrackingEnabled && itemDef?.stockQuantity !== null && getItemQty(i.id) >= itemDef.stockQuantity;
-                          })()}
-                          onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}
-                        >
-                          +
-                        </button>
+                      <div className="flex flex-col items-end gap-1">
+                        {(() => {
+                          const itemDef = menu.categories.flatMap(c => c.items).find(x => x.id === i.id);
+                          const currentStock = itemDef ? (itemDef.availableStock ?? itemDef.stockQuantity) : null;
+                          const isExceeding = itemDef?.stockTrackingEnabled && currentStock !== null && i.quantity > currentStock;
+                          
+                          return (
+                            <>
+                              {isExceeding && (
+                                <span className="text-xs font-bold text-red-400 bg-red-400/10 px-2 py-0.5 rounded border border-red-500/20">
+                                  Only {currentStock} available
+                                </span>
+                              )}
+                              <div className="flex items-center gap-4 mt-1 bg-neutral-800 rounded-full px-1 py-1">
+                                <button className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors" onClick={() => removeItem(i.cartItemId)}>−</button>
+                                <span className={`font-bold text-sm w-4 text-center ${isExceeding ? 'text-red-400' : ''}`}>{i.quantity}</span>
+                                <button 
+                                  className="w-7 h-7 flex items-center justify-center text-neutral-300 hover:text-white hover:bg-neutral-700 rounded-full transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-300" 
+                                  disabled={itemDef?.stockTrackingEnabled && currentStock !== null && getItemQty(i.id) >= currentStock}
+                                  onClick={() => addItem({ id: i.id, name: i.name, basePrice: i.basePrice, image: i.image, selectedModifiers: i.selectedModifiers })}
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

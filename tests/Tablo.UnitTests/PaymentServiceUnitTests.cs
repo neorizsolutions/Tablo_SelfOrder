@@ -34,7 +34,15 @@ namespace Tablo.UnitTests
                 .Options;
 
             _dbContext = new ApplicationDbContext(options, _fakeTenant, new FakeEncryptionService());
-            _paymentService = new PaymentService(_dbContext, _fakeTenant, _providerFactory);
+            _paymentService = new PaymentService(_dbContext, _fakeTenant, _providerFactory, new FakeInventoryNotifier());
+        }
+
+        private class FakeInventoryNotifier : IInventoryNotifier
+        {
+            public Task NotifyAvailabilityChangedAsync(Guid restaurantId, Guid menuItemId, int availableStock, IEnumerable<Tablo.Application.Common.Models.PendingReservation> pendingReservations)
+            {
+                return Task.CompletedTask;
+            }
         }
 
         private string ComputeSignature(string payload, string secret)
