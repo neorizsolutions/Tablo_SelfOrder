@@ -84,7 +84,7 @@ namespace Tablo.IntegrationTests
 
     public class IntegrationTestPaymentProvider : IPaymentProvider
     {
-        public string GatewayName => "Stripe";
+        public string GatewayName => "Razorpay";
 
         public Task<PaymentIntentResponse> CreatePaymentIntentAsync(Order order, RestaurantSettings settings, CancellationToken cancellationToken = default)
         {
@@ -93,10 +93,9 @@ namespace Tablo.IntegrationTests
                 TransactionId: $"pi_test_{Guid.NewGuid()}",
                 Amount: order.Total,
                 Currency: settings.Currency,
-                Gateway: "Stripe",
+                Gateway: "Razorpay",
                 Status: "Pending")
             {
-                ClientSecret = "secret_test_123",
                 PublicKey = "pk_test_123"
             });
         }

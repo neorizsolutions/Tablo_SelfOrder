@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using ClosedXML.Excel;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Reports;
 using Tablo.Domain.Enums;
@@ -35,30 +36,31 @@ namespace Tablo.Application.Services
         {
             var tenantId = GetRequiredTenantId();
             
-            // Npgsql 8 requires DateTimeKind.Utc for 'timestamp with time zone' columns.
-            // DateTime.Today / .Date produces Kind=Unspecified which Npgsql rejects → HTTP 500.
-            // We normalise to full-day UTC bounds here regardless of how the value arrived.
             var startUtc = DateTime.SpecifyKind(startDate.Date, DateTimeKind.Utc);
             var endUtc   = DateTime.SpecifyKind(endDate.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
 
-            // Fetch filtered orders for this restaurant in memory for efficient group mappings
             var orders = await _context.Orders
                 .Include(o => o.Items)
-                .Where(o => o.RestaurantId == tenantId && o.CreatedUtc >= startUtc && o.CreatedUtc <= endUtc)
+                .ThenInclude(i => i.MenuItem)
+                .ThenInclude(m => m.Category)
+                .Where(o => o.RestaurantId == tenantId && o.CreatedUtc >= startUtc && o.CreatedUtc <= endUtc && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
                 .ToListAsync(cancellationToken);
 
             var totalOrders = orders.Count;
             var completedOrders = orders.Count(o => o.Status == OrderStatus.Paid);
             var pendingOrders = orders.Count(o => o.Status == OrderStatus.PendingPayment);
+            var cancelledOrders = orders.Count(o => o.Status == OrderStatus.Cancelled);
             
-            var totalRevenue = orders
-                .Where(o => o.PaymentStatus == PaymentStatus.Paid && o.Status != OrderStatus.Cancelled)
-                .Sum(o => o.Total);
+            var validOrders = orders.Where(o => o.PaymentStatus == PaymentStatus.Paid && o.Status != OrderStatus.Cancelled).ToList();
+            
+            var totalRevenue = validOrders.Sum(o => o.Total);
+            var averageOrderValue = validOrders.Count > 0 ? totalRevenue / validOrders.Count : 0;
+            
+            var allValidItems = validOrders.SelectMany(o => o.Items).ToList();
+            var totalItemsSold = allValidItems.Sum(i => i.Quantity);
 
             // Popular Items
-            var popularItems = orders
-                .Where(o => o.PaymentStatus == PaymentStatus.Paid && o.Status != OrderStatus.Cancelled)
-                .SelectMany(o => o.Items)
+            var popularItems = allValidItems
                 .GroupBy(i => i.ItemName)
                 .Select(g => new PopularItemDto(
                     ItemName: g.Key,
@@ -69,13 +71,45 @@ namespace Tablo.Application.Services
                 .Take(10)
                 .ToList();
 
+            // Category Sales
+            var categorySales = allValidItems
+                .Where(i => i.MenuItem != null && i.MenuItem.Category != null)
+                .GroupBy(i => i.MenuItem.Category.Name)
+                .Select(g => new CategorySalesDto(
+                    CategoryName: g.Key,
+                    QuantitySold: g.Sum(x => x.Quantity),
+                    Revenue: g.Sum(x => x.LineTotal),
+                    PercentageOfSales: totalRevenue > 0 ? (g.Sum(x => x.LineTotal) / totalRevenue) * 100 : 0
+                ))
+                .OrderByDescending(c => c.Revenue)
+                .ToList();
+
+            // Order Status Distribution
+            var statusDistribution = orders
+                .GroupBy(o => o.Status.ToString())
+                .Select(g => new OrderStatusDistributionDto(
+                    Status: g.Key,
+                    Count: g.Count()
+                ))
+                .ToList();
+
+            // Hourly Activity
+            var hourlyActivity = orders
+                .GroupBy(o => o.CreatedUtc.ToLocalTime().Hour) // Assuming local time is appropriate for reporting
+                .Select(g => new HourlyActivityDto(
+                    HourOfDay: g.Key,
+                    OrdersCount: g.Count()
+                ))
+                .OrderBy(h => h.HourOfDay)
+                .ToList();
+
             // Payment Summary
             var payments = await _context.Payments
                 .Where(p => p.RestaurantId == tenantId && p.CreatedUtc >= startUtc && p.CreatedUtc <= endUtc && p.Status == PaymentStatus.Paid)
                 .ToListAsync(cancellationToken);
 
             var paymentSummary = payments
-                .GroupBy(p => !string.IsNullOrWhiteSpace(p.Gateway) ? p.Gateway : "Stripe")
+                .GroupBy(p => !string.IsNullOrWhiteSpace(p.Gateway) ? p.Gateway : "Razorpay")
                 .Select(g => new PaymentSummaryDto(
                     Gateway: g.Key,
                     TotalAmount: g.Sum(x => x.Amount),
@@ -84,8 +118,7 @@ namespace Tablo.Application.Services
                 .ToList();
 
             // Daily Sales
-            var dailySales = orders
-                .Where(o => o.PaymentStatus == PaymentStatus.Paid && o.Status != OrderStatus.Cancelled)
+            var dailySales = validOrders
                 .GroupBy(o => o.CreatedUtc.Date)
                 .Select(g => new DailySaleDto(
                     Date: g.Key,
@@ -95,6 +128,31 @@ namespace Tablo.Application.Services
                 .OrderBy(s => s.Date)
                 .ToList();
 
+            // Inventory Analytics
+            var menuItems = await _context.MenuItems
+                .Where(m => m.RestaurantId == tenantId && m.IsActive)
+                .ToListAsync(cancellationToken);
+
+            var stockTrackedItems = menuItems.Where(m => m.StockTrackingEnabled).ToList();
+            
+            var inventorySummary = new InventorySummaryDto(
+                TotalStockTrackedItems: stockTrackedItems.Count,
+                AvailableItems: stockTrackedItems.Count(m => (m.StockQuantity ?? 0) > 0),
+                LowStockItems: stockTrackedItems.Count(m => (m.StockQuantity ?? 0) > 0 && (m.StockQuantity ?? 0) <= (m.LowStockThreshold ?? 5)),
+                OutOfStockItems: stockTrackedItems.Count(m => (m.StockQuantity ?? 0) <= 0)
+            );
+
+            var inventoryAlerts = stockTrackedItems
+                .Where(m => (m.StockQuantity ?? 0) <= (m.LowStockThreshold ?? 5))
+                .Select(m => new InventoryAlertDto(
+                    ItemName: m.Name,
+                    CurrentAvailableStock: m.StockQuantity ?? 0,
+                    LowStockThreshold: m.LowStockThreshold ?? 5,
+                    Status: (m.StockQuantity ?? 0) <= 0 ? "Out of Stock" : "Low Stock"
+                ))
+                .OrderBy(a => a.CurrentAvailableStock)
+                .ToList();
+
             return new ReportsSummaryResponse(
                 TotalRevenue: totalRevenue,
                 TotalOrders: totalOrders,
@@ -102,8 +160,72 @@ namespace Tablo.Application.Services
                 PendingOrders: pendingOrders,
                 PopularItems: popularItems,
                 PaymentSummary: paymentSummary,
-                DailySales: dailySales
+                DailySales: dailySales,
+                AverageOrderValue: averageOrderValue,
+                CancelledOrders: cancelledOrders,
+                TotalItemsSold: totalItemsSold,
+                CategorySales: categorySales,
+                OrderStatusDistribution: statusDistribution,
+                InventorySummary: inventorySummary,
+                InventoryAlerts: inventoryAlerts,
+                HourlyActivity: hourlyActivity
             );
+        }
+        public async Task<byte[]> ExportReportsExcelAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            
+            var startUtc = DateTime.SpecifyKind(startDate.Date, DateTimeKind.Utc);
+            var endUtc   = DateTime.SpecifyKind(endDate.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
+
+            var orders = await _context.Orders
+                .Include(o => o.Items)
+                .Where(o => o.RestaurantId == tenantId && o.CreatedUtc >= startUtc && o.CreatedUtc <= endUtc && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
+                .OrderBy(o => o.CreatedUtc)
+                .ToListAsync(cancellationToken);
+
+            using var workbook = new XLWorkbook();
+            var worksheet = workbook.Worksheets.Add("Orders Report");
+
+            // Add headers
+            worksheet.Cell(1, 1).Value = "Date";
+            worksheet.Cell(1, 2).Value = "Order Number";
+            worksheet.Cell(1, 3).Value = "Items";
+            worksheet.Cell(1, 4).Value = "Subtotal";
+            worksheet.Cell(1, 5).Value = "Tax";
+            worksheet.Cell(1, 6).Value = "Total";
+            worksheet.Cell(1, 7).Value = "Payment Status";
+            worksheet.Cell(1, 8).Value = "Collection Status";
+
+            // Format headers
+            var headerRow = worksheet.Row(1);
+            headerRow.Style.Font.Bold = true;
+            headerRow.Style.Fill.BackgroundColor = XLColor.LightGray;
+
+            int row = 2;
+            foreach (var order in orders)
+            {
+                var itemsDesc = string.Join(", ", order.Items.Select(i => $"{i.Quantity}x {i.ItemName}"));
+                
+                worksheet.Cell(row, 1).Value = order.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+                worksheet.Cell(row, 2).Value = order.OrderNumber ?? "N/A";
+                worksheet.Cell(row, 3).Value = itemsDesc;
+                worksheet.Cell(row, 4).Value = order.Subtotal;
+                worksheet.Cell(row, 4).Style.NumberFormat.Format = "₹#,##0.00";
+                worksheet.Cell(row, 5).Value = order.Tax;
+                worksheet.Cell(row, 5).Style.NumberFormat.Format = "₹#,##0.00";
+                worksheet.Cell(row, 6).Value = order.Total;
+                worksheet.Cell(row, 6).Style.NumberFormat.Format = "₹#,##0.00";
+                worksheet.Cell(row, 7).Value = order.PaymentStatus.ToString();
+                worksheet.Cell(row, 8).Value = order.Status.ToString();
+                row++;
+            }
+
+            worksheet.Columns().AdjustToContents();
+
+            using var stream = new System.IO.MemoryStream();
+            workbook.SaveAs(stream);
+            return stream.ToArray();
         }
     }
 }

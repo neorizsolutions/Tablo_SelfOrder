@@ -22,7 +22,9 @@ import { RestaurantProfilePage } from '../../features/dashboard/pages/Restaurant
 import { ScannerPage } from '../../features/scanner/ScannerPage';
 
 // Platform Admin Flow
+import { PlatformDashboardPage } from '../../features/platform/pages/PlatformDashboardPage';
 import { PlatformRestaurantsPage } from '../../features/platform/pages/PlatformRestaurantsPage';
+import { PlatformOrdersPage } from '../../features/platform/pages/PlatformOrdersPage';
 
 export const AppRouter: React.FC = () => {
   return (
@@ -53,7 +55,9 @@ export const AppRouter: React.FC = () => {
             <Route path="/settings" element={<RestaurantSettingsPage />} />
 
             {/* ── Platform Admin Routes ─────────────────────────────── */}
+            <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
             <Route path="/platform/restaurants" element={<PlatformRestaurantsPage />} />
+            <Route path="/platform/orders" element={<PlatformOrdersPage />} />
           </Route>
 
           {/* ── Fallback Catch-all Route ─────────────────────────── */}

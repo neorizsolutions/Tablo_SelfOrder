@@ -45,7 +45,11 @@ namespace Tablo.Infrastructure.Persistence
             {
                 await SeedEssentialPlatformDataAsync();
                 await SeedPlatformAdminAsync("admin@tablo.com", "Admin123!");
-                await SeedDemoDataAsync();
+                var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+                if (env == "Development")
+                {
+                    await SeedDemoDataAsync();
+                }
             }
             catch (Exception ex)
             {

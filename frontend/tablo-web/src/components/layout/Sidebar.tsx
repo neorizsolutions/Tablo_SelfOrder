@@ -31,12 +31,14 @@ const NAV_ITEMS: NavItemConfig[] = [
     path: '/dashboard',
     icon: <LayoutDashboard className="w-4 h-4" />,
     isImplemented: true,
+    roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
   },
   {
     label: 'Orders',
     path: '/orders',
     icon: <ShoppingBag className="w-4 h-4" />,
     isImplemented: true,
+    roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
   },
   {
     label: 'Collection Scanner',
@@ -82,9 +84,23 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
 
   {
+    label: 'Dashboard',
+    path: '/platform/dashboard',
+    icon: <LayoutDashboard className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
     label: 'Restaurants',
     path: '/platform/restaurants',
     icon: <Building className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
+    label: 'Orders',
+    path: '/platform/orders',
+    icon: <ShoppingBag className="w-4 h-4" />,
     isImplemented: true,
     roles: ['PlatformAdmin'],
   },

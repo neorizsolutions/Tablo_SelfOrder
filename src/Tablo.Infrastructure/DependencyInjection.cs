@@ -40,7 +40,7 @@ namespace Tablo.Infrastructure
             services.AddScoped<IEncryptionService, DataProtectionEncryptionService>();
 
             // Register Payment Providers
-            services.AddScoped<IPaymentProvider, StripePaymentProvider>();
+
             services.AddScoped<IPaymentProvider, RazorpayPaymentProvider>();
             services.AddScoped<IPaymentProviderFactory, PaymentProviderFactory>();
 

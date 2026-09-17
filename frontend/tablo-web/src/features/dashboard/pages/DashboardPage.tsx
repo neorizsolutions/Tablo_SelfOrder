@@ -13,7 +13,6 @@ import {
   ArrowRight,
   Package,
   AlertTriangle,
-  BarChart3,
   QrCode,
   ListOrdered,
   FileText,
@@ -40,15 +39,10 @@ export const DashboardPage: React.FC = () => {
   
   // Restaurant Owner State
   const [todayReports, setTodayReports] = useState<ReportsSummary | null>(null);
-  const [periodReports, setPeriodReports] = useState<ReportsSummary | null>(null);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<OrderResponse[]>([]);
   
   const [loading, setLoading] = useState(true);
-  
-  // Chart controls
-  const [chartPeriod, setChartPeriod] = useState<'today' | '7days' | '30days'>('7days');
-  const [chartMetric, setChartMetric] = useState<'revenue' | 'orders'>('revenue');
 
   useEffect(() => {
     const loadStats = async () => {
@@ -61,25 +55,19 @@ export const DashboardPage: React.FC = () => {
         } else {
           const todayObj = new Date();
           const todayStr = todayObj.toISOString().split('T')[0];
-          
-          const thirtyDaysObj = new Date();
-          thirtyDaysObj.setDate(thirtyDaysObj.getDate() - 29);
-          const thirtyDaysStr = thirtyDaysObj.toISOString().split('T')[0];
 
-          const [repToday, repPeriod, menuRes, ordersRes] = await Promise.all([
+          const [repToday, menuRes, ordersRes] = await Promise.all([
             adminApi.getReportsSummary(todayStr, todayStr),
-            adminApi.getReportsSummary(thirtyDaysStr, todayStr),
             adminApi.getItems(),
             adminApi.getOrders()
           ]);
 
           if (repToday.succeeded && repToday.data) setTodayReports(repToday.data);
-          if (repPeriod.succeeded && repPeriod.data) setPeriodReports(repPeriod.data);
           if (menuRes.succeeded && menuRes.data) setItems(menuRes.data);
           if (ordersRes.succeeded && ordersRes.data) setOrders(ordersRes.data);
         }
       } catch (err) {
-        console.error('Failed to load dashboard statistics', err);
+        // Failed to load dashboard statistics
       } finally {
         setLoading(false);
       }
@@ -103,17 +91,10 @@ export const DashboardPage: React.FC = () => {
       .slice(0, 6);
   }, [orders]);
 
-  const topSelling = useMemo(() => {
-    return periodReports?.popularItems.slice(0, 5) ?? [];
-  }, [periodReports]);
-
-  const chartData = useMemo(() => {
-    if (!periodReports) return [];
-    if (chartPeriod === '30days') return periodReports.dailySales;
-    if (chartPeriod === '7days') return periodReports.dailySales.slice(-7);
-    if (chartPeriod === 'today') return periodReports.dailySales.slice(-1);
-    return [];
-  }, [periodReports, chartPeriod]);
+  // Specific Out of Stock metric
+  const outOfStockItems = items.filter(i => i.stockTrackingEnabled && (i.stockQuantity ?? 0) <= 0).length;
+  // Specific Low Stock metric (low but not out of stock)
+  const lowStockButNotOut = inventoryAlerts.length - outOfStockItems;
 
   return (
     <AppShell title="Dashboard">
@@ -331,27 +312,15 @@ export const DashboardPage: React.FC = () => {
                 </CardContent>
               </Card>
 
-              <Card className="hover:border-green-500/30 transition-all flex flex-col justify-between">
+              <Card className="hover:border-amber-500/30 transition-all flex flex-col justify-between">
                 <CardHeader className="pb-1 border-none mb-0 px-4 pt-4">
-                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Paid Orders</span>
-                </CardHeader>
-                <CardContent className="px-4 pb-4 pt-0">
-                  <div className="text-xl sm:text-2xl font-black text-gray-900 mt-1 truncate">
-                    {loading ? '...' : todayReports?.completedOrders ?? 0}
-                  </div>
-                  <p className="text-xs text-gray-400 mt-1 font-medium">Successfully paid</p>
-                </CardContent>
-              </Card>
-
-              <Card className="hover:border-green-500/30 transition-all flex flex-col justify-between">
-                <CardHeader className="pb-1 border-none mb-0 px-4 pt-4">
-                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pending Collection</span>
+                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Awaiting Collection</span>
                 </CardHeader>
                 <CardContent className="px-4 pb-4 pt-0">
                   <div className="text-xl sm:text-2xl font-black text-gray-900 mt-1 truncate">
                     {loading ? '...' : todayReports?.pendingOrders ?? 0}
                   </div>
-                  <p className="text-xs text-gray-400 mt-1 font-medium">Awaiting collection</p>
+                  <p className="text-xs text-gray-400 mt-1 font-medium">Ready or preparing</p>
                 </CardContent>
               </Card>
 
@@ -367,103 +336,32 @@ export const DashboardPage: React.FC = () => {
                 </CardContent>
               </Card>
 
-              <Card className="hover:border-red-500/30 transition-all flex flex-col justify-between">
+              <Card className="hover:border-amber-500/30 transition-all flex flex-col justify-between">
                 <CardHeader className="pb-1 border-none mb-0 px-4 pt-4">
                   <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Low Stock Items</span>
                 </CardHeader>
                 <CardContent className="px-4 pb-4 pt-0">
-                  <div className="text-xl sm:text-2xl font-black text-red-400 mt-1 truncate">
-                    {loading ? '...' : inventoryAlerts.length}
+                  <div className="text-xl sm:text-2xl font-black text-amber-500 mt-1 truncate">
+                    {loading ? '...' : lowStockButNotOut}
                   </div>
-                  <p className="text-xs text-gray-400 mt-1 font-medium">Needs attention</p>
+                  <p className="text-xs text-gray-400 mt-1 font-medium">Running low</p>
+                </CardContent>
+              </Card>
+
+              <Card className="hover:border-red-500/30 transition-all flex flex-col justify-between">
+                <CardHeader className="pb-1 border-none mb-0 px-4 pt-4">
+                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Out of Stock</span>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 pt-0">
+                  <div className="text-xl sm:text-2xl font-black text-red-500 mt-1 truncate">
+                    {loading ? '...' : outOfStockItems}
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1 font-medium">Needs refill now</p>
                 </CardContent>
               </Card>
             </div>
 
-            {/* Revenue & Order Performance Chart */}
-            <Card className="overflow-hidden">
-              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 bg-gray-50 pb-4">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-green-600" />
-                    Revenue & Order Performance
-                  </CardTitle>
-                  <CardDescription>Analyze your daily sales and order volume</CardDescription>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex bg-white border border-gray-200 rounded-lg p-1">
-                    <button 
-                      onClick={() => setChartMetric('revenue')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${chartMetric === 'revenue' ? 'bg-gray-100 text-green-600' : 'text-gray-500 hover:text-gray-900'}`}
-                    >
-                      Revenue
-                    </button>
-                    <button 
-                      onClick={() => setChartMetric('orders')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${chartMetric === 'orders' ? 'bg-gray-100 text-green-600' : 'text-gray-500 hover:text-gray-900'}`}
-                    >
-                      Orders
-                    </button>
-                  </div>
-                  <div className="flex bg-white border border-gray-200 rounded-lg p-1">
-                    <button 
-                      onClick={() => setChartPeriod('today')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${chartPeriod === 'today' ? 'bg-gray-100 text-gray-900' : 'text-gray-500 hover:text-gray-900'}`}
-                    >
-                      Today
-                    </button>
-                    <button 
-                      onClick={() => setChartPeriod('7days')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${chartPeriod === '7days' ? 'bg-gray-100 text-gray-900' : 'text-gray-500 hover:text-gray-900'}`}
-                    >
-                      7 Days
-                    </button>
-                    <button 
-                      onClick={() => setChartPeriod('30days')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${chartPeriod === '30days' ? 'bg-gray-100 text-gray-900' : 'text-gray-500 hover:text-gray-900'}`}
-                    >
-                      30 Days
-                    </button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="pt-6">
-                {loading ? (
-                  <div className="h-64 flex items-center justify-center text-gray-400">Loading performance data...</div>
-                ) : chartData.length === 0 ? (
-                  <div className="h-64 flex items-center justify-center text-gray-400">No data available for this period.</div>
-                ) : (
-                  <div className="h-64 flex items-end gap-1 sm:gap-2">
-                    {chartData.map((d, i) => {
-                      const maxVal = Math.max(...chartData.map(x => chartMetric === 'revenue' ? x.sales : x.ordersCount), 1);
-                      const val = chartMetric === 'revenue' ? d.sales : d.ordersCount;
-                      const pct = Math.max((val / maxVal) * 100, 2); // At least 2% height so it's visible
-                      const dateObj = new Date(d.date);
-                      const label = chartPeriod === 'today' 
-                        ? 'Today'
-                        : dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-                      return (
-                        <div key={i} className="flex-1 flex flex-col items-center justify-end h-full group relative">
-                          <div className="w-full max-w-[40px] bg-gray-100 rounded-t-md relative flex items-end justify-center h-[calc(100%-24px)]">
-                            <div 
-                              className={`w-full ${chartMetric === 'revenue' ? 'bg-green-500/80 group-hover:bg-green-400' : 'bg-sky-500/80 group-hover:bg-sky-400'} rounded-t-md transition-all duration-300`} 
-                              style={{ height: `${pct}%` }}
-                            ></div>
-                            {/* Tooltip */}
-                            <div className="opacity-0 group-hover:opacity-100 absolute -top-10 bg-gray-100 text-white text-xs px-2 py-1.5 rounded-md pointer-events-none whitespace-nowrap z-10 transition-opacity shadow-lg shadow-black/50 border border-gray-300">
-                              <span className="block font-bold">{chartMetric === 'revenue' ? `₹${val.toFixed(2)}` : `${val} Orders`}</span>
-                              <span className="text-[10px] text-gray-500">{label}</span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] text-gray-400 mt-2 truncate w-full text-center">{label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Live Order Activity */}
@@ -532,7 +430,7 @@ export const DashboardPage: React.FC = () => {
                     <CardDescription>Items running low on stock</CardDescription>
                   </div>
                   <button 
-                    onClick={() => navigate('/menu/stock')}
+                    onClick={() => navigate('/stock')}
                     className="text-xs font-bold text-green-600 hover:text-green-500 transition-colors"
                   >
                     View stock
@@ -584,65 +482,9 @@ export const DashboardPage: React.FC = () => {
               </Card>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Top Selling Items */}
-              <Card className="lg:col-span-2 flex flex-col">
-                <CardHeader className="flex flex-row items-center justify-between pb-4">
-                  <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <TrendingUp className="w-5 h-5 text-green-600" />
-                      Top Selling Items
-                    </CardTitle>
-                    <CardDescription>Based on your selected chart period</CardDescription>
-                  </div>
-                  <button 
-                    onClick={() => navigate('/reports')}
-                    className="text-xs font-bold text-green-600 hover:text-green-500 transition-colors"
-                  >
-                    View reports
-                  </button>
-                </CardHeader>
-                <CardContent className="flex-1">
-                  {loading ? (
-                    <div className="py-8 text-center text-gray-400 text-sm">Loading top items...</div>
-                  ) : topSelling.length === 0 ? (
-                    <div className="py-8 text-center text-gray-400 text-sm">No items sold in this period.</div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm text-left">
-                        <thead className="text-[11px] uppercase text-gray-400 border-b border-gray-200">
-                          <tr>
-                            <th className="px-4 py-3 font-semibold">Rank</th>
-                            <th className="px-4 py-3 font-semibold">Item</th>
-                            <th className="px-4 py-3 font-semibold text-right">Quantity Sold</th>
-                            <th className="px-4 py-3 font-semibold text-right">Revenue</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {topSelling.map((item, idx) => (
-                            <tr key={idx} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                              <td className="px-4 py-3">
-                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                                  idx === 0 ? 'bg-green-50 text-green-600' :
-                                  idx === 1 ? 'bg-gray-100 text-gray-700' :
-                                  idx === 2 ? 'bg-orange-600/20 text-orange-500' :
-                                  'bg-gray-100 text-gray-500'
-                                }`}>
-                                  {idx + 1}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 font-medium text-gray-900">{item.itemName}</td>
-                              <td className="px-4 py-3 text-right font-medium text-gray-700">{item.quantity}</td>
-                              <td className="px-4 py-3 text-right font-bold text-gray-900">₹{item.totalSales.toFixed(2)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
 
+
+            <div className="grid grid-cols-1 gap-6">
               {/* Quick Operations */}
               <Card className="flex flex-col">
                 <CardHeader>
@@ -684,7 +526,7 @@ export const DashboardPage: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => navigate('/menu/stock')}
+                    onClick={() => navigate('/stock')}
                     className="w-full p-3.5 bg-white hover:bg-gray-100 border border-gray-200 hover:border-gray-300 text-gray-900 font-semibold rounded-xl text-sm flex items-center justify-between transition-all"
                   >
                     <div className="flex items-center gap-3">

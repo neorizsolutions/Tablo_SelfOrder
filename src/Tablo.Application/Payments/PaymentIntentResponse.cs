@@ -11,9 +11,6 @@ namespace Tablo.Application.Payments
         string Status
     )
     {
-        /// <summary>Client secret for Stripe-style gateways.</summary>
-        public string? ClientSecret { get; init; }
-
         /// <summary>
         /// Publishable API Key / Key ID — safe to expose to the browser.
         /// For Razorpay: the Key ID (rzp_test_xxx or rzp_live_xxx).

@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+.env.local
+node_modules/
+dist/
+bin/
+obj/
+uploads/
+logs/
+tests/
+frontend/

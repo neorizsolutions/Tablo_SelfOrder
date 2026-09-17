@@ -14,7 +14,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.8" />
     <PackageReference Include="QuestPDF" Version="2026.8.0" />
     <PackageReference Include="Razorpay" Version="3.3.2" />
-    <PackageReference Include="Stripe.net" Version="52.4.1" />
+
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.0.1" />
     <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.0.1" />
   </ItemGroup>

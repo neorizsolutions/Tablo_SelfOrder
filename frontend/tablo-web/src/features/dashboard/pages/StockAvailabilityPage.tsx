@@ -38,7 +38,7 @@ export const StockAvailabilityPage: React.FC = () => {
         setItems(itemRes.data.sort((a, b) => a.displayOrder - b.displayOrder));
       }
     } catch (err) {
-      console.error(err);
+
       setError('Failed to retrieve food items database.');
     } finally {
       setLoading(false);
@@ -58,7 +58,7 @@ export const StockAvailabilityPage: React.FC = () => {
         alert(res.message ?? 'Failed to update item availability.');
       }
     } catch (err) {
-      console.error(err);
+
       alert('Network error updating availability.');
     } finally {
       setUpdatingId(null);
@@ -86,7 +86,7 @@ export const StockAvailabilityPage: React.FC = () => {
         alert(res.message ?? 'Failed to update stock.');
       }
     } catch (err) {
-      console.error(err);
+
       alert('Network error updating stock.');
     } finally {
       setUpdatingId(null);

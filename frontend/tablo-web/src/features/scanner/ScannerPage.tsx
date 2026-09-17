@@ -49,7 +49,6 @@ export const ScannerPage: React.FC = () => {
       setDevices(videoDevices);
       return videoDevices;
     } catch (err) {
-      console.error("Error enumerating devices:", err);
       return [];
     }
   };
@@ -67,7 +66,7 @@ export const ScannerPage: React.FC = () => {
         try {
           await html5QrCodeRef.current.stop();
         } catch (err) {
-          console.error("Failed to stop QR scanner:", err);
+          // Ignore stop errors if the scanner is already stopped or fails to stop cleanly
         }
       }
       try {
@@ -88,7 +87,7 @@ export const ScannerPage: React.FC = () => {
   const handleCameraError = (err: any) => {
     setCameraPermission('Denied / Error');
     if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
-      setCameraError("Camera permission denied. Please allow camera access for localhost in Chrome, and check Windows Privacy Settings -> Camera.");
+      setCameraError("Camera permission denied. Please allow camera access for this site in Chrome, and check Windows Privacy Settings -> Camera.");
     } else if (err.name === 'NotReadableError') {
       setCameraError("Camera is already being used by another application (e.g. Teams, Zoom, or another browser tab).");
     } else if (err.name === 'NotFoundError') {
@@ -117,7 +116,6 @@ export const ScannerPage: React.FC = () => {
         setCameraError("Permission granted, but no videoinput devices found.");
       }
     } catch (err: any) {
-      console.error(err);
       handleCameraError(err);
     }
   };
@@ -154,12 +152,10 @@ export const ScannerPage: React.FC = () => {
             // ignore verbose scanning errors
           }
         ).catch(err => {
-          console.error("Html5Qrcode start failed", err);
           handleCameraError(err);
           setMode('idle');
         });
       } catch (err: any) {
-        console.error("Html5Qrcode init failed", err);
         handleCameraError(err);
         setMode('idle');
       }

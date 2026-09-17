@@ -1,21 +1,17 @@
 import React, { useState, useEffect } from 'react';
-// Reports page for restaurant administration metrics
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
 import { adminApi } from '../../../services/api/adminApi';
 import type { ReportsSummary } from '../../../services/api/adminApi';
 import {
-  BarChart3,
-  IndianRupee,
-  ShoppingBag,
-  Clock,
-  CheckCircle,
-  RefreshCw
+  BarChart3, IndianRupee, ShoppingBag, Clock, CheckCircle, RefreshCw,
+  XCircle, TrendingUp, AlertTriangle, Package, Download, Tag
 } from 'lucide-react';
 
 export const ReportsDashboardPage: React.FC = () => {
   const [reports, setReports] = useState<ReportsSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [rangeType, setRangeType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('week');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -24,22 +20,12 @@ export const ReportsDashboardPage: React.FC = () => {
   const getDates = (type: string) => {
     const end = new Date();
     const start = new Date();
-
     switch (type) {
-      case 'today':
-        break;
-      case 'yesterday':
-        start.setDate(start.getDate() - 1);
-        end.setDate(end.getDate() - 1);
-        break;
-      case 'week':
-        start.setDate(start.getDate() - 7);
-        break;
-      case 'month':
-        start.setDate(start.getDate() - 30);
-        break;
-      case 'custom':
-        return { start: startDate, end: endDate };
+      case 'today': break;
+      case 'yesterday': start.setDate(start.getDate() - 1); end.setDate(end.getDate() - 1); break;
+      case 'week': start.setDate(start.getDate() - 7); break;
+      case 'month': start.setDate(start.getDate() - 30); break;
+      case 'custom': return { start: startDate, end: endDate };
     }
     return {
       start: start.toISOString().split('T')[0],
@@ -48,14 +34,14 @@ export const ReportsDashboardPage: React.FC = () => {
   };
 
   const loadReports = async () => {
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null);
     try {
       const dates = getDates(rangeType);
       if (!dates.start || !dates.end) {
-        setError('Please select valid start and end dates.');
-        setLoading(false);
-        return;
+        setError('Please select valid start and end dates.'); setLoading(false); return;
+      }
+      if (rangeType === 'custom' && new Date(dates.start) > new Date(dates.end)) {
+        setError('Please select a valid date range.'); setLoading(false); return;
       }
       const res = await adminApi.getReportsSummary(dates.start, dates.end);
       if (res.succeeded && res.data) {
@@ -64,131 +50,86 @@ export const ReportsDashboardPage: React.FC = () => {
         setError(res.message ?? 'Failed to retrieve reports.');
       }
     } catch (err) {
-      console.error(err);
       setError('An error occurred loading statistics.');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    loadReports();
-  }, [rangeType, startDate, endDate]);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const dates = getDates(rangeType);
+      if (!dates.start || !dates.end) {
+        setError('Please select valid start and end dates.'); return;
+      }
+      if (rangeType === 'custom' && new Date(dates.start) > new Date(dates.end)) {
+        setError('Please select a valid date range.'); return;
+      }
+      const blob = await adminApi.exportReportsExcel(dates.start, dates.end);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TABLO_Report_${dates.start}_to_${dates.end}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
 
-  // Compute SVG chart coordinates
-  const renderChart = () => {
-    if (!reports?.dailySales || reports.dailySales.length === 0) {
-      return (
-        <div className="h-60 flex items-center justify-center text-gray-400 text-xs">
-          No daily sales statistics available for this range.
-        </div>
-      );
+      setError('Failed to export reports.');
+    } finally {
+      setExporting(false);
     }
+  };
 
-    const salesData = reports.dailySales.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    const maxVal = Math.max(...salesData.map(d => d.sales), 100);
-    const width = 600;
-    const height = 240;
-    const padding = 40;
+  useEffect(() => { loadReports(); }, [rangeType, startDate, endDate]);
 
-    const points = salesData.map((d, idx) => {
-      const x = padding + (idx * (width - padding * 2)) / Math.max(salesData.length - 1, 1);
+  const renderDailySalesChart = () => {
+    if (!reports?.dailySales || reports.dailySales.length === 0) {
+      return <div className="h-60 flex items-center justify-center text-gray-400 text-xs">No daily sales data available.</div>;
+    }
+    const data = reports.dailySales.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const maxVal = Math.max(...data.map(d => d.sales), 100);
+    const width = 800, height = 240, padding = 40;
+    const points = data.map((d, idx) => {
+      const x = padding + (idx * (width - padding * 2)) / Math.max(data.length - 1, 1);
       const y = height - padding - (d.sales * (height - padding * 2)) / maxVal;
       return { x, y, ...d };
     });
-
-    const pathData = points.length > 0 
-      ? `M ${points[0].x} ${points[0].y} ` + points.slice(1).map(p => `L ${p.x} ${p.y}`).join(' ')
-      : '';
-
-    const areaData = points.length > 0
-      ? `${pathData} L ${points[points.length - 1].x} ${height - padding} L ${points[0].x} ${height - padding} Z`
-      : '';
+    const pathData = points.length > 0 ? `M ${points[0].x} ${points[0].y} ` + points.slice(1).map(p => `L ${p.x} ${p.y}`).join(' ') : '';
+    const areaData = points.length > 0 ? `${pathData} L ${points[points.length - 1].x} ${height - padding} L ${points[0].x} ${height - padding} Z` : '';
 
     return (
       <div className="relative w-full overflow-x-auto select-none">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[500px] h-60 text-gray-500">
-          {/* Grids */}
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[600px] h-60">
           {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
             const y = padding + ratio * (height - padding * 2);
             const val = maxVal - ratio * maxVal;
             return (
               <g key={idx}>
-                <line
-                  x1={padding}
-                  y1={y}
-                  x2={width - padding}
-                  y2={y}
-                  stroke="#1e293b"
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
-                />
-                <text x={padding - 10} y={y + 4} textAnchor="end" className="text-[9px] fill-slate-500 font-mono font-bold">
-                  ₹{val.toFixed(0)}
-                </text>
+                <line x1={padding} y1={y} x2={width - padding} y2={y} stroke="#e2e8f0" strokeDasharray="4 4" />
+                <text x={padding - 10} y={y + 4} textAnchor="end" className="text-[10px] fill-gray-400 font-mono font-medium">₹{val.toFixed(0)}</text>
               </g>
             );
           })}
-
-          {/* Area under curve */}
-          {points.length > 0 && (
-            <path
-              d={areaData}
-              fill="url(#chartGradient)"
-              opacity="0.15"
-            />
-          )}
-
-          {/* Line Path */}
-          {points.length > 0 && (
-            <path
-              d={pathData}
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-
-          {/* Points */}
+          {points.length > 0 && <path d={areaData} fill="url(#chartGradient)" opacity="0.2" />}
+          {points.length > 0 && <path d={pathData} fill="none" stroke="#10b981" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
           {points.map((p, idx) => (
             <g key={idx} className="group">
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r="4.5"
-                fill="#f59e0b"
-                stroke="#0f172a"
-                strokeWidth="1.5"
-                className="transition-all duration-200 hover:r-6 cursor-pointer"
-              />
+              <circle cx={p.x} cy={p.y} r="5" fill="#fff" stroke="#10b981" strokeWidth="2" className="transition-all hover:r-6 cursor-pointer" />
               <title>{`${p.date}: ₹${p.sales.toFixed(2)} (${p.ordersCount} orders)`}</title>
             </g>
           ))}
-
-          {/* X Axis labels */}
           {points.map((p, idx) => {
-            if (points.length > 10 && idx % 2 !== 0) return null; // simplify labels for long range
+            if (points.length > 15 && idx % 2 !== 0) return null;
             const dateStr = new Date(p.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-            return (
-              <text
-                key={idx}
-                x={p.x}
-                y={height - 12}
-                textAnchor="middle"
-                className="text-[9px] fill-slate-500 font-semibold"
-              >
-                {dateStr}
-              </text>
-            );
+            return <text key={idx} x={p.x} y={height - 15} textAnchor="middle" className="text-[10px] fill-gray-500 font-medium">{dateStr}</text>;
           })}
-
-          {/* Gradients */}
           <defs>
             <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+              <stop offset="0%" stopColor="#10b981" />
+              <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
             </linearGradient>
           </defs>
         </svg>
@@ -196,20 +137,19 @@ export const ReportsDashboardPage: React.FC = () => {
     );
   };
 
+
+
   return (
-    <AppShell title="Reports & Performance">
-      <div className="space-y-6">
-        {/* Filter Toolbar */}
-        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col lg:flex-row items-center justify-between gap-4 select-none">
+    <AppShell title="Business Analytics">
+      <div className="space-y-6 pb-12">
+        {/* Controls */}
+        <div className="bg-white p-4 border border-gray-100 rounded-2xl shadow-sm flex flex-col lg:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap gap-2 w-full lg:w-auto">
             {(['today', 'yesterday', 'week', 'month', 'custom'] as const).map(type => (
               <button
-                key={type}
-                onClick={() => setRangeType(type)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-                  rangeType === type
-                    ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/10'
-                    : 'bg-gray-50 text-gray-500 hover:text-gray-900 border border-gray-200'
+                key={type} onClick={() => setRangeType(type)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wide transition-all ${
+                  rangeType === type ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30' : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
                 }`}
               >
                 {type}
@@ -219,149 +159,122 @@ export const ReportsDashboardPage: React.FC = () => {
 
           {rangeType === 'custom' && (
             <div className="flex items-center gap-2 w-full lg:w-auto">
-              <input
-                type="date"
-                value={startDate}
-                onChange={e => setStartDate(e.target.value)}
-                className="p-1.5 bg-gray-50 border border-slate-850 rounded-lg text-xs text-gray-900 focus:outline-none"
-              />
-              <span className="text-gray-400 text-xs">—</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={e => setEndDate(e.target.value)}
-                className="p-1.5 bg-gray-50 border border-slate-850 rounded-lg text-xs text-gray-900 focus:outline-none"
-              />
+              <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700 outline-none focus:border-emerald-500 transition-colors" />
+              <span className="text-gray-400">—</span>
+              <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700 outline-none focus:border-emerald-500 transition-colors" />
             </div>
           )}
 
-          <div className="flex justify-end w-full lg:w-auto">
-            <button
-              onClick={loadReports}
-              disabled={loading}
-              className="p-2 bg-gray-50 hover:bg-slate-850 rounded-xl border border-gray-200 text-gray-500 hover:text-gray-900 cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <div className="flex justify-end gap-3 w-full lg:w-auto">
+            <button onClick={handleExport} disabled={loading || exporting} className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl font-semibold text-sm flex items-center transition-colors disabled:opacity-50">
+              <Download className={`w-4 h-4 mr-2 ${exporting ? 'animate-bounce' : ''}`} /> Export Excel
+            </button>
+            <button onClick={loadReports} disabled={loading} className="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl text-gray-600 disabled:opacity-50 transition-colors">
+              <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
 
-        {error && (
-          <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 p-4 rounded-xl text-sm">
-            {error}
-          </div>
-        )}
+        {error && <div className="bg-red-50 border border-red-100 text-red-600 p-4 rounded-xl text-sm">{error}</div>}
 
-        {/* Real Metrics Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-          <Card>
-            <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Sales</span>
-              <div className="p-2 bg-amber-500/10 rounded-lg text-amber-400">
-                <IndianRupee className="w-5 h-5" />
-              </div>
+        {/* Level 1: Core Financial KPIs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <Card className="border-none shadow-sm hover:shadow-md transition-shadow">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <span className="text-sm font-bold text-gray-500">Gross Sales</span>
+              <div className="p-2.5 bg-emerald-100 rounded-xl text-emerald-600"><IndianRupee className="w-5 h-5" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-gray-900">
-                {loading ? '...' : `₹${(reports?.totalRevenue ?? 0).toFixed(2)}`}
-              </div>
-              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Authoritative Gross Revenue</p>
+              <div className="text-3xl font-black text-gray-900">{loading ? '...' : `₹${(reports?.totalRevenue ?? 0).toFixed(2)}`}</div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Orders</span>
-              <div className="p-2 bg-sky-500/10 rounded-lg text-sky-400">
-                <ShoppingBag className="w-5 h-5" />
-              </div>
+          <Card className="border-none shadow-sm hover:shadow-md transition-shadow">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <span className="text-sm font-bold text-gray-500">Total Orders</span>
+              <div className="p-2.5 bg-blue-100 rounded-xl text-blue-600"><ShoppingBag className="w-5 h-5" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-gray-900">
-                {loading ? '...' : reports?.totalOrders ?? 0}
-              </div>
-              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Gross counts processed</p>
+              <div className="text-3xl font-black text-gray-900">{loading ? '...' : reports?.totalOrders ?? 0}</div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Completed</span>
-              <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-400">
-                <CheckCircle className="w-5 h-5" />
-              </div>
+          <Card className="border-none shadow-sm hover:shadow-md transition-shadow">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <span className="text-sm font-bold text-gray-500">Avg Order Value</span>
+              <div className="p-2.5 bg-purple-100 rounded-xl text-purple-600"><TrendingUp className="w-5 h-5" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-gray-900">
-                {loading ? '...' : reports?.completedOrders ?? 0}
-              </div>
-              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Orders collected at counter</p>
+              <div className="text-3xl font-black text-gray-900">{loading ? '...' : `₹${(reports?.averageOrderValue ?? 0).toFixed(2)}`}</div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="pb-2 border-none mb-0">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pending Handover</span>
-              <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400">
-                <Clock className="w-5 h-5" />
-              </div>
+          <Card className="border-none shadow-sm hover:shadow-md transition-shadow">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <span className="text-sm font-bold text-gray-500">Items Sold</span>
+              <div className="p-2.5 bg-amber-100 rounded-xl text-amber-600"><Package className="w-5 h-5" /></div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-black text-gray-900">
-                {loading ? '...' : reports?.pendingOrders ?? 0}
-              </div>
-              <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-wider">Paid / preparing orders queue</p>
+              <div className="text-3xl font-black text-gray-900">{loading ? '...' : reports?.totalItemsSold ?? 0}</div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Daily Sales Chart */}
-        <Card className="bg-gray-50 backdrop-blur-md">
-          <CardHeader>
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-amber-500" /> Daily Revenue Line Chart
-              </CardTitle>
-              <CardDescription>Server-side sales timeline data points</CardDescription>
+        {/* Level 2: Operations Pipeline & Revenue Chart */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <Card className="h-full border-none shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center"><BarChart3 className="w-5 h-5 mr-2 text-emerald-500" /> Revenue Timeline</CardTitle>
+                <CardDescription>Daily sales performance over selected period</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loading ? <div className="h-60 flex items-center justify-center text-gray-400"><RefreshCw className="w-6 h-6 animate-spin mr-2" /> Loading timeline...</div> : renderDailySalesChart()}
+              </CardContent>
+            </Card>
+          </div>
+          <div className="flex flex-col gap-5">
+            <Card className="flex-1 border-none shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-lg flex items-center"><CheckCircle className="w-5 h-5 mr-2" /> Completed</CardTitle>
+                <CardDescription className="text-emerald-100">Successfully handed over</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="text-4xl font-black">{loading ? '...' : reports?.completedOrders ?? 0}</div>
+              </CardContent>
+            </Card>
+            <div className="grid grid-cols-2 gap-5 flex-1">
+              <Card className="border-none shadow-sm">
+                <CardHeader className="pb-1 px-4 pt-4"><CardTitle className="text-sm text-gray-500 flex items-center"><Clock className="w-4 h-4 mr-1" /> Pending</CardTitle></CardHeader>
+                <CardContent className="px-4 pb-4"><div className="text-2xl font-bold text-gray-900">{loading ? '...' : reports?.pendingOrders ?? 0}</div></CardContent>
+              </Card>
+              <Card className="border-none shadow-sm">
+                <CardHeader className="pb-1 px-4 pt-4"><CardTitle className="text-sm text-gray-500 flex items-center"><XCircle className="w-4 h-4 mr-1 text-red-400" /> Cancelled</CardTitle></CardHeader>
+                <CardContent className="px-4 pb-4"><div className="text-2xl font-bold text-red-600">{loading ? '...' : reports?.cancelledOrders ?? 0}</div></CardContent>
+              </Card>
             </div>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="h-60 flex items-center justify-center text-gray-400 text-sm">
-                <RefreshCw className="w-6 h-6 animate-spin mr-2" /> Loading timeline data...
-              </div>
-            ) : (
-              renderChart()
-            )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        {/* Bottom Details Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Top Selling Items */}
-          <Card className="bg-gray-50">
+
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card className="border-none shadow-sm">
             <CardHeader>
-              <CardTitle className="text-sm">Popular Menu Items</CardTitle>
-              <CardDescription>Highest quantities ordered within range</CardDescription>
+              <CardTitle className="text-lg flex items-center"><Tag className="w-5 h-5 mr-2 text-amber-500" /> Top Selling Items</CardTitle>
             </CardHeader>
             <CardContent>
-              {loading ? (
-                <p className="text-xs text-gray-400">Loading top products...</p>
-              ) : !reports?.popularItems || reports.popularItems.length === 0 ? (
-                <p className="text-xs text-gray-400">No items records found.</p>
-              ) : (
-                <div className="divide-y divide-slate-800/60">
-                  {reports.popularItems.map((item, idx) => (
-                    <div key={idx} className="flex justify-between items-center py-2.5 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded bg-white border border-gray-200 flex items-center justify-center font-bold text-gray-500">
-                          {idx + 1}
-                        </span>
-                        <span className="font-semibold text-gray-900">{item.itemName}</span>
+              {loading ? <p className="text-sm text-gray-400">Loading...</p> : !reports?.popularItems?.length ? <p className="text-sm text-gray-400">No item data.</p> : (
+                <div className="divide-y divide-gray-100">
+                  {reports.popularItems.slice(0, 5).map((item, i) => (
+                    <div key={i} className="flex justify-between items-center py-3">
+                      <div className="flex items-center gap-3">
+                        <span className="w-6 h-6 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">{i + 1}</span>
+                        <span className="font-medium text-gray-800">{item.itemName}</span>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-gray-500">{item.quantity} units</span>
-                        <span className="font-bold text-gray-900">₹{item.totalSales.toFixed(2)}</span>
+                      <div className="text-right">
+                        <div className="font-bold text-gray-900">₹{item.totalSales.toFixed(2)}</div>
+                        <div className="text-xs text-gray-500">{item.quantity} sold</div>
                       </div>
                     </div>
                   ))}
@@ -370,28 +283,34 @@ export const ReportsDashboardPage: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* Payment Gateways Breakdown */}
-          <Card className="bg-gray-50">
+
+
+          <Card className="border-none shadow-sm bg-gray-50">
             <CardHeader>
-              <CardTitle className="text-sm">Gateway Payments Breakdown</CardTitle>
-              <CardDescription>Payment status summaries grouped by methods</CardDescription>
+              <CardTitle className="text-lg flex items-center"><AlertTriangle className="w-5 h-5 mr-2 text-rose-500" /> Inventory Alerts</CardTitle>
             </CardHeader>
             <CardContent>
-              {loading ? (
-                <p className="text-xs text-gray-400">Loading payment distribution...</p>
-              ) : !reports?.paymentSummary || reports.paymentSummary.length === 0 ? (
-                <p className="text-xs text-gray-400">No payment transaction records found.</p>
-              ) : (
-                <div className="divide-y divide-slate-800/60">
-                  {reports.paymentSummary.map((p, idx) => (
-                    <div key={idx} className="flex justify-between items-center py-2.5 text-xs">
-                      <div>
-                        <span className="font-semibold text-gray-900 capitalize">{p.gateway}</span>
-                        <span className="text-[10px] text-gray-400 block">{p.count} payments</span>
-                      </div>
-                      <span className="font-bold text-gray-900">₹{p.totalAmount.toFixed(2)}</span>
+              {loading ? <p className="text-sm text-gray-400">Loading...</p> : (
+                <div className="space-y-4">
+                  <div className="flex justify-between items-center p-3 bg-white rounded-xl shadow-sm border border-gray-100">
+                    <span className="text-sm text-gray-600">Tracked Items</span>
+                    <span className="font-bold">{reports?.inventorySummary?.totalStockTrackedItems ?? 0}</span>
+                  </div>
+                  {!reports?.inventoryAlerts?.length ? (
+                     <div className="text-center p-4 bg-emerald-50 rounded-xl text-emerald-600 text-sm font-medium">All items are well stocked!</div>
+                  ) : (
+                    <div className="space-y-2 mt-2 max-h-48 overflow-y-auto pr-1">
+                      {reports.inventoryAlerts.map((alert, i) => (
+                        <div key={i} className={`p-3 rounded-xl border flex justify-between items-center ${alert.status === 'Out of Stock' ? 'bg-rose-50 border-rose-100 text-rose-700' : 'bg-amber-50 border-amber-100 text-amber-700'}`}>
+                          <div>
+                            <div className="font-bold text-sm">{alert.itemName}</div>
+                            <div className="text-xs opacity-80">{alert.status}</div>
+                          </div>
+                          <div className="text-xl font-black">{alert.currentAvailableStock}</div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
             </CardContent>

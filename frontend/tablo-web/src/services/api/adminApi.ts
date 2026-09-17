@@ -1,4 +1,6 @@
 import { apiClient } from './client';
+import { ENV } from '../../app/config/env';
+import { authStorage } from '../storage/authStorage';
 import type { ApiResponse } from '../../types/api';
 
 // ── Reports types ──────────────────────────────────────────────────────────
@@ -20,6 +22,37 @@ export interface DailySale {
   ordersCount: number;
 }
 
+export interface CategorySales {
+  categoryName: string;
+  quantitySold: number;
+  revenue: number;
+  percentageOfSales: number;
+}
+
+export interface OrderStatusDistribution {
+  status: string;
+  count: number;
+}
+
+export interface InventorySummary {
+  totalStockTrackedItems: number;
+  availableItems: number;
+  lowStockItems: number;
+  outOfStockItems: number;
+}
+
+export interface InventoryAlert {
+  itemName: string;
+  currentAvailableStock: number;
+  lowStockThreshold: number;
+  status: string;
+}
+
+export interface HourlyActivity {
+  hourOfDay: number;
+  ordersCount: number;
+}
+
 export interface ReportsSummary {
   totalRevenue: number;
   totalOrders: number;
@@ -28,6 +61,14 @@ export interface ReportsSummary {
   popularItems: PopularItem[];
   paymentSummary: PaymentSummary[];
   dailySales: DailySale[];
+  averageOrderValue: number;
+  cancelledOrders: number;
+  totalItemsSold: number;
+  categorySales: CategorySales[];
+  orderStatusDistribution: OrderStatusDistribution[];
+  inventorySummary: InventorySummary;
+  inventoryAlerts: InventoryAlert[];
+  hourlyActivity: HourlyActivity[];
 }
 
 // ── Menu types ─────────────────────────────────────────────────────────────
@@ -143,6 +184,20 @@ export const adminApi = {
   // ── Reports ──────────────────────────────────────────────────────────────
   async getReportsSummary(startDate: string, endDate: string): Promise<ApiResponse<ReportsSummary>> {
     return apiClient<ReportsSummary>(`/reports/summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`);
+  },
+
+  async exportReportsExcel(startDate: string, endDate: string): Promise<Blob> {
+    const url = `${ENV.API_BASE_URL}/reports/export?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`;
+    const headers: Record<string, string> = {};
+    const token = authStorage.getAccessToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    const response = await fetch(url, { headers });
+    if (!response.ok) {
+      throw new Error(`Failed to export reports: ${response.statusText}`);
+    }
+    return response.blob();
   },
 
   // ── Orders ───────────────────────────────────────────────────────────────

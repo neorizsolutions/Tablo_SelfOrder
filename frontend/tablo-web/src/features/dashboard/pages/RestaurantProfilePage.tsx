@@ -41,7 +41,7 @@ export const RestaurantProfilePage: React.FC = () => {
         setError(res.message ?? 'Failed to load restaurant profile.');
       }
     } catch (err) {
-      console.error(err);
+
       setError('An error occurred while loading profile.');
     } finally {
       setLoading(false);
@@ -70,7 +70,7 @@ export const RestaurantProfilePage: React.FC = () => {
         setError(res.message ?? 'Failed to update profile.');
       }
     } catch (err) {
-      console.error(err);
+
       setError('Error saving profile changes.');
     } finally {
       setSaving(false);
@@ -91,7 +91,7 @@ export const RestaurantProfilePage: React.FC = () => {
         setError(res.message ?? 'Failed to upload logo.');
       }
     } catch (err) {
-      console.error(err);
+
       setError('An error occurred during logo upload.');
     } finally {
       setUploadingLogo(false);
@@ -112,7 +112,7 @@ export const RestaurantProfilePage: React.FC = () => {
         setError(res.message ?? 'Failed to remove logo.');
       }
     } catch (err) {
-      console.error(err);
+
       setError('An error occurred while removing logo.');
     } finally {
       setUploadingLogo(false);

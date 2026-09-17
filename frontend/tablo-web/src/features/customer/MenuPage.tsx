@@ -52,7 +52,7 @@ export default function MenuPage() {
     async function initSignalR() {
       try {
         const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr');
-        const backendUrl = ENV.API_BASE_URL || 'http://localhost:5000';
+        const backendUrl = ENV.API_BASE_URL || '';
         
         connection = new HubConnectionBuilder()
           .withUrl(`${backendUrl}/hubs/inventory`)
@@ -112,7 +112,7 @@ export default function MenuPage() {
           });
         });
       } catch (err) {
-        console.error('SignalR init failed:', err);
+        // SignalR init failed
       }
     }
 

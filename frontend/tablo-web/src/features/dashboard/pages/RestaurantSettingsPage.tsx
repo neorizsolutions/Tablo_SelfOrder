@@ -62,7 +62,7 @@ export const RestaurantSettingsPage: React.FC = () => {
         setError(settingsRes.message ?? 'Failed to retrieve settings.');
       }
     } catch (err) {
-      console.error(err);
+
       setError('An error occurred loading settings.');
     } finally {
       setLoading(false);
@@ -106,7 +106,7 @@ export const RestaurantSettingsPage: React.FC = () => {
         setError(res.message ?? 'Failed to update settings.');
       }
     } catch (err) {
-      console.error(err);
+
       setError('Failed to update settings.');
     } finally {
       setSaving(false);

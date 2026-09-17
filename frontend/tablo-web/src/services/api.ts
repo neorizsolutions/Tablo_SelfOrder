@@ -18,9 +18,6 @@ export async function fetchDbHealth(): Promise<ApiResponse<string>> {
   return apiClient<string>('/health/db', { skipAuth: true });
 }
 
-export async function fetchMockError(): Promise<ApiResponse<never>> {
-  return apiClient<never>('/health/error', { skipAuth: true });
-}
 
 // ── Public Customer Ordering ─────────────────────────────────────────────────
 
@@ -212,4 +209,76 @@ export async function updatePlatformRestaurant(id: string, payload: any): Promis
     method: 'PUT',
     body: JSON.stringify(payload),
   });
+}
+
+export interface PlatformDashboardRestaurantDto {
+  id: string;
+  name: string;
+  ownerUsername: string;
+  createdUtc: string;
+  isActive: boolean;
+}
+
+export interface PlatformDashboardOrderDto {
+  id: string;
+  orderNumber: string;
+  restaurantName: string;
+  total: number;
+  status: string;
+  paymentStatus: string;
+  createdUtc: string;
+}
+
+export interface PlatformDashboardSummary {
+  totalRestaurants: number;
+  activeRestaurants: number;
+  disabledRestaurants: number;
+  todayOrdersCount: number;
+  todayPaidOrdersCount: number;
+  todayRevenue: number;
+  totalOrdersCount: number;
+  totalRevenue: number;
+  recentRestaurants: PlatformDashboardRestaurantDto[];
+  recentOrders: PlatformDashboardOrderDto[];
+}
+
+export async function fetchPlatformDashboardSummary(): Promise<ApiResponse<PlatformDashboardSummary>> {
+  return apiClient('/platformadmin/dashboard');
+}
+
+export interface PlatformOrderItemResponse {
+  id: string;
+  menuItemId: string;
+  itemName: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface PlatformOrderResponse {
+  id: string;
+  orderNumber: string;
+  status: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  serviceCharge: number;
+  total: number;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantTableId: string | null;
+  channel: string;
+  fulfillmentType: string;
+  paymentStatus: string;
+  items: PlatformOrderItemResponse[];
+  createdUtc: string;
+  publicOrderToken: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  billProcessed: boolean;
+  billProcessedAtUtc: string | null;
+}
+
+export async function fetchPlatformOrders(): Promise<ApiResponse<PlatformOrderResponse[]>> {
+  return apiClient('/platformadmin/orders');
 }

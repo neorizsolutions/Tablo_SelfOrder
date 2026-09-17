@@ -42,7 +42,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
         setRestaurants(res.data || []);
       }
     } catch (err) {
-      console.error(err);
+
     } finally {
       setLoading(false);
     }
@@ -64,7 +64,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
       }
     } catch (err) {
       setError('An error occurred');
-      console.error(err);
+
     } finally {
       setSaving(false);
     }
@@ -102,7 +102,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
       }
     } catch (err) {
       setError('An error occurred');
-      console.error(err);
+
     } finally {
       setSaving(false);
     }

@@ -33,5 +33,17 @@ namespace Tablo.Api.Controllers.v1
             var result = await _reportsService.GetReportsSummaryAsync(start, end);
             return Ok(ApiResponse<ReportsSummaryResponse>.Success(result, "Reports summary retrieved successfully."));
         }
+        [HttpGet("export")]
+        [RequirePermission("reports.view")]
+        public async Task<IActionResult> Export(
+            [FromQuery] DateTime? startDate,
+            [FromQuery] DateTime? endDate)
+        {
+            var start = startDate ?? DateTime.UtcNow.AddDays(-7).Date;
+            var end = endDate ?? DateTime.UtcNow.Date;
+
+            var excelBytes = await _reportsService.ExportReportsExcelAsync(start, end);
+            return File(excelBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"TABLO_Report_{start:yyyy-MM-dd}_{end:yyyy-MM-dd}.xlsx");
+        }
     }
 }

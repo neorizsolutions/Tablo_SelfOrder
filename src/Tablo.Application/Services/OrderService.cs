@@ -534,7 +534,7 @@ namespace Tablo.Application.Services
             var tenantId = GetRequiredTenantId();
             var orders = await _context.Orders
                 .Include(o => o.Items)
-                .Where(o => o.RestaurantId == tenantId)
+                .Where(o => o.RestaurantId == tenantId && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
                 .OrderByDescending(o => o.CreatedUtc)
                 .ToListAsync(cancellationToken);
 

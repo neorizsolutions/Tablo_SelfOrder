@@ -71,7 +71,7 @@ export const MenuManagementPage: React.FC = () => {
         setItems(itemRes.data.sort((a, b) => a.displayOrder - b.displayOrder));
       }
     } catch (err) {
-      console.error(err);
+
       setError('Failed to load menu database.');
     } finally {
       setLoading(false);
@@ -129,7 +129,7 @@ export const MenuManagementPage: React.FC = () => {
         }
       }
     } catch (err) {
-      console.error(err);
+
       alert('Error saving category.');
     } finally {
       setSaving(false);
@@ -225,7 +225,7 @@ export const MenuManagementPage: React.FC = () => {
                    alert(uploadRes.message ?? 'Item created, but failed to upload image.');
                 }
              } catch (err) {
-                console.error(err);
+
                 alert('Item created, but error uploading image.');
              } finally {
                 setUploadingImage(false);
@@ -241,7 +241,7 @@ export const MenuManagementPage: React.FC = () => {
         }
       }
     } catch (err) {
-      console.error(err);
+
       alert('Error saving item.');
     } finally {
       setSaving(false);
@@ -275,7 +275,7 @@ export const MenuManagementPage: React.FC = () => {
         alert(res.message ?? 'Failed to upload image.');
       }
     } catch (err) {
-      console.error(err);
+
       alert('Error uploading image.');
     } finally {
       setUploadingImage(false);
@@ -298,7 +298,7 @@ export const MenuManagementPage: React.FC = () => {
         alert(res.message ?? 'Failed to remove image.');
       }
     } catch (err) {
-      console.error(err);
+
       alert('Error removing image.');
     } finally {
       setUploadingImage(false);
@@ -315,7 +315,7 @@ export const MenuManagementPage: React.FC = () => {
         alert(res.message ?? 'Failed to delete category.');
       }
     } catch (err) {
-      console.error(err);
+
     }
   };
 
@@ -330,7 +330,7 @@ export const MenuManagementPage: React.FC = () => {
         alert(res.message ?? 'Failed to delete item.');
       }
     } catch (err) {
-      console.error(err);
+
     }
   };
 
@@ -364,7 +364,7 @@ export const MenuManagementPage: React.FC = () => {
         alert(res.message ?? 'Failed to add modifier.');
       }
     } catch (err) {
-      console.error(err);
+
       alert('Error adding modifier.');
     } finally {
       setSaving(false);
@@ -387,7 +387,7 @@ export const MenuManagementPage: React.FC = () => {
         alert(res.message ?? 'Failed to delete modifier.');
       }
     } catch (err) {
-      console.error(err);
+
     }
   };
 

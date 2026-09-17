@@ -10,7 +10,15 @@ namespace Tablo.Application.Reports
         int PendingOrders,
         IEnumerable<PopularItemDto> PopularItems,
         IEnumerable<PaymentSummaryDto> PaymentSummary,
-        IEnumerable<DailySaleDto> DailySales
+        IEnumerable<DailySaleDto> DailySales,
+        decimal AverageOrderValue,
+        int CancelledOrders,
+        int TotalItemsSold,
+        IEnumerable<CategorySalesDto> CategorySales,
+        IEnumerable<OrderStatusDistributionDto> OrderStatusDistribution,
+        InventorySummaryDto InventorySummary,
+        IEnumerable<InventoryAlertDto> InventoryAlerts,
+        IEnumerable<HourlyActivityDto> HourlyActivity
     );
 
     public record PopularItemDto(
@@ -28,6 +36,37 @@ namespace Tablo.Application.Reports
     public record DailySaleDto(
         DateTime Date,
         decimal Sales,
+        int OrdersCount
+    );
+
+    public record CategorySalesDto(
+        string CategoryName,
+        int QuantitySold,
+        decimal Revenue,
+        decimal PercentageOfSales
+    );
+
+    public record OrderStatusDistributionDto(
+        string Status,
+        int Count
+    );
+
+    public record InventorySummaryDto(
+        int TotalStockTrackedItems,
+        int AvailableItems,
+        int LowStockItems,
+        int OutOfStockItems
+    );
+
+    public record InventoryAlertDto(
+        string ItemName,
+        int CurrentAvailableStock,
+        int LowStockThreshold,
+        string Status
+    );
+
+    public record HourlyActivityDto(
+        int HourOfDay,
         int OrdersCount
     );
 }

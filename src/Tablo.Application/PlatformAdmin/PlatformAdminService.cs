@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Domain.Entities;
+using Tablo.Domain.Enums;
 using Tablo.Domain.Exceptions;
 
 namespace Tablo.Application.PlatformAdmin
@@ -166,7 +167,9 @@ namespace Tablo.Application.PlatformAdmin
         public async Task<PlatformDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken = default)
         {
             var restaurants = await _context.Restaurants.IgnoreQueryFilters().Include(r => r.Employees).ToListAsync(cancellationToken);
-            var orders = await _context.Orders.IgnoreQueryFilters().Include(o => o.Restaurant).ToListAsync(cancellationToken);
+            var orders = await _context.Orders.IgnoreQueryFilters()
+                .Where(o => o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
+                .Include(o => o.Restaurant).ToListAsync(cancellationToken);
             var today = DateTime.UtcNow.Date;
 
             var activeRests = restaurants.Count(r => r.IsActive);
@@ -194,6 +197,7 @@ namespace Tablo.Application.PlatformAdmin
         {
             var orders = await _context.Orders
                 .IgnoreQueryFilters()
+                .Where(o => o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
                 .Include(o => o.Restaurant)
                 .Include(o => o.Items)
                 .OrderByDescending(o => o.CreatedUtc)

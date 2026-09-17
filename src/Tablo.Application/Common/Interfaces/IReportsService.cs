@@ -8,5 +8,6 @@ namespace Tablo.Application.Common.Interfaces
     public interface IReportsService
     {
         Task<ReportsSummaryResponse> GetReportsSummaryAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default);
+        Task<byte[]> ExportReportsExcelAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default);
     }
 }
