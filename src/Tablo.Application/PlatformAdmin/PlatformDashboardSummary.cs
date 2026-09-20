@@ -21,7 +21,8 @@ namespace Tablo.Application.PlatformAdmin
         string Name,
         string OwnerUsername,
         DateTime CreatedAtUtc,
-        bool IsActive
+        bool IsActive,
+        Tablo.Domain.Enums.AccessStatus AccessStatus
     );
 
     public record PlatformDashboardOrderDto(

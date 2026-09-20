@@ -104,6 +104,13 @@ const NAV_ITEMS: NavItemConfig[] = [
     isImplemented: true,
     roles: ['PlatformAdmin'],
   },
+  {
+    label: 'Audit Logs',
+    path: '/platform/audit-logs',
+    icon: <Shield className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
 ];
 
 export interface SidebarProps {

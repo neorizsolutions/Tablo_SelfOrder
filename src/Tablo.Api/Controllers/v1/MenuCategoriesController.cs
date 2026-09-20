@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Asp.Versioning;
@@ -8,10 +8,13 @@ using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Menu;
 
+using Tablo.Api.Filters;
+
 namespace Tablo.Api.Controllers.v1
 {
     [ApiVersion("1.0")]
     [Authorize]
+    [RequireActiveRestaurant]
     [Route("api/v{version:apiVersion}/menu/categories")]
     public class MenuCategoriesController : ApiControllerBase
     {

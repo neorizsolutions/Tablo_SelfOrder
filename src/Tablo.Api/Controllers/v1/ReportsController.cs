@@ -7,10 +7,13 @@ using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Reports;
 
+using Tablo.Api.Filters;
+
 namespace Tablo.Api.Controllers.v1
 {
     [ApiVersion("1.0")]
     [Authorize]
+    [RequireActiveRestaurant]
     [Route("api/v{version:apiVersion}/reports")]
     public class ReportsController : ApiControllerBase
     {

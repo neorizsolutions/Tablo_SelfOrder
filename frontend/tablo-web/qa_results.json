@@ -1,0 +1,1 @@
+["NORM-001 PASS: Logged in successfully, URL: http://localhost:5173/dashboard","NORM-002 PASS: Platform Admin logged in, URL: http://localhost:5173/platform/dashboard","NORM-003 PASS: Protected route redirected to login"]

@@ -33,7 +33,6 @@ namespace Tablo.Api.Middleware
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
                 await HandleExceptionAsync(context, ex);
             }
         }
@@ -44,46 +43,63 @@ namespace Tablo.Api.Middleware
             string result;
 
             context.Response.ContentType = "application/json";
+            
+            var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
             switch (exception)
             {
                 case ValidationException validationException:
                     code = HttpStatusCode.BadRequest;
                     var valResponse = ApiResponse<object>.Failure(validationException.Errors, "Validation failed.");
-                    result = JsonSerializer.Serialize(valResponse);
+                    result = JsonSerializer.Serialize(valResponse, jsonOptions);
                     break;
 
                 case DomainException domainException:
+                    _logger.LogWarning("Domain exception occurred: {Message}", domainException.Message);
                     code = HttpStatusCode.BadRequest;
                     var domResponse = ApiResponse<object>.Failure(domainException.Message);
-                    result = JsonSerializer.Serialize(domResponse);
+                    result = JsonSerializer.Serialize(domResponse, jsonOptions);
                     break;
 
                 case ConflictException conflictException:
+                    _logger.LogWarning("Conflict exception occurred: {Message}", conflictException.Message);
                     code = HttpStatusCode.Conflict;
                     var conflictResponse = ApiResponse<object>.Failure(conflictException.Message);
-                    result = JsonSerializer.Serialize(conflictResponse);
+                    result = JsonSerializer.Serialize(conflictResponse, jsonOptions);
                     break;
 
                 case KeyNotFoundException:
+                    _logger.LogWarning("KeyNotFound exception occurred for request {Path}", context.Request.Path);
                     code = HttpStatusCode.NotFound;
                     var notFoundResponse = ApiResponse<object>.Failure("The requested resource was not found.");
-                    result = JsonSerializer.Serialize(notFoundResponse);
+                    result = JsonSerializer.Serialize(notFoundResponse, jsonOptions);
                     break;
 
                 case UnauthorizedAccessException unauthorizedAccessException:
+                    _logger.LogWarning("Unauthorized access attempt for request {Path}: {Message}", context.Request.Path, unauthorizedAccessException.Message);
                     code = HttpStatusCode.Forbidden;
                     var unauthorizedResponse = ApiResponse<object>.Failure(unauthorizedAccessException.Message);
-                    result = JsonSerializer.Serialize(unauthorizedResponse);
+                    result = JsonSerializer.Serialize(unauthorizedResponse, jsonOptions);
                     break;
 
                 default:
+                    _logger.LogError(exception, "An unhandled exception occurred: {Message}", exception.Message);
                     code = HttpStatusCode.InternalServerError;
                     var message = _env.IsDevelopment()
                         ? exception.ToString()
                         : "An unexpected error occurred on the server.";
                     var errResponse = ApiResponse<object>.Failure(message);
-                    result = JsonSerializer.Serialize(errResponse);
+                    
+                    if (context.Request.Headers.TryGetValue("X-Correlation-ID", out var correlationId))
+                    {
+                        errResponse.CorrelationId = correlationId.ToString();
+                    }
+                    else if (context.Response.Headers.TryGetValue("X-Correlation-ID", out var responseCorrelationId))
+                    {
+                        errResponse.CorrelationId = responseCorrelationId.ToString();
+                    }
+
+                    result = JsonSerializer.Serialize(errResponse, jsonOptions);
                     break;
             }
 

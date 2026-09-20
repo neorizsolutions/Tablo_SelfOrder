@@ -191,7 +191,7 @@ namespace Tablo.Api
 
                 // Add health checks
                 builder.Services.AddHealthChecks()
-                    .AddDbContextCheck<ApplicationDbContext>();
+                    .AddDbContextCheck<ApplicationDbContext>(tags: new[] { "ready" });
 
                 // Add Rate Limiting
                 builder.Services.AddRateLimiter(options =>
@@ -296,6 +296,7 @@ namespace Tablo.Api
 
                 // Middleware pipeline
                 app.UseForwardedHeaders();
+                app.UseMiddleware<CorrelationIdMiddleware>();
                 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
                 app.UseSwagger();
@@ -304,7 +305,24 @@ namespace Tablo.Api
                     c.SwaggerEndpoint("/swagger/v1/swagger.json", "Tablo API v1");
                 });
 
-                app.UseSerilogRequestLogging();
+                app.UseSerilogRequestLogging(options =>
+                {
+                    options.GetLevel = (httpContext, elapsed, ex) =>
+                    {
+                        if (ex != null || httpContext.Response.StatusCode > 499)
+                        {
+                            return Serilog.Events.LogEventLevel.Error;
+                        }
+
+                        var isHealthCheck = httpContext.Request.Path.StartsWithSegments("/health");
+                        if (isHealthCheck)
+                        {
+                            return Serilog.Events.LogEventLevel.Verbose;
+                        }
+
+                        return Serilog.Events.LogEventLevel.Information;
+                    };
+                });
 
                 app.UseCors("CorsPolicy");
 
@@ -333,7 +351,35 @@ namespace Tablo.Api
                 app.UseAuthorization();
 
                 app.MapControllers();
-                app.MapHealthChecks("/health");
+                app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+                {
+                    Predicate = _ => false,
+                    ResponseWriter = async (context, report) =>
+                    {
+                        context.Response.ContentType = "application/json";
+                        var response = new { status = report.Status.ToString() };
+                        await context.Response.WriteAsJsonAsync(response);
+                    }
+                });
+
+                app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+                {
+                    Predicate = check => check.Tags.Contains("ready"),
+                    ResponseWriter = async (context, report) =>
+                    {
+                        context.Response.ContentType = "application/json";
+                        var response = new
+                        {
+                            status = report.Status.ToString(),
+                            checks = report.Entries.Select(e => new
+                            {
+                                name = e.Key,
+                                status = e.Value.Status.ToString()
+                            })
+                        };
+                        await context.Response.WriteAsJsonAsync(response);
+                    }
+                });
                 app.MapHub<InventoryHub>("/hubs/inventory");
 
                 await app.RunAsync();
@@ -341,6 +387,10 @@ namespace Tablo.Api
             catch (Exception ex)
             {
                 Log.Fatal(ex, "Host terminated unexpectedly");
+                if (ex.GetType().Name != "HostAbortedException") 
+                {
+                    throw;
+                }
             }
             finally
             {

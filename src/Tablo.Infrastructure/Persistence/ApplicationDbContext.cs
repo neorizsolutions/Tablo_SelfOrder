@@ -39,10 +39,14 @@ namespace Tablo.Infrastructure.Persistence
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<StockReservation> StockReservations => Set<StockReservation>();
+        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+        
+        
         public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
 
             // Apply Encryption to RestaurantSettings Secrets
             modelBuilder.Entity<RestaurantSettings>()
@@ -67,6 +71,15 @@ namespace Tablo.Infrastructure.Persistence
                 );
 
             base.OnModelCreating(modelBuilder);
+
+            // Configure AuditLog
+            modelBuilder.Entity<AuditLog>(entity =>
+            {
+                entity.HasIndex(e => e.TimestampUtc);
+                entity.HasIndex(e => e.RestaurantId);
+                entity.HasIndex(e => e.ActorUserId);
+                entity.HasIndex(e => e.Action);
+            });
 
             // Apply global query filters for tenant isolation using context instance references.
             // When IsTenantSet is false (e.g., unauthenticated public endpoints or Platform Admin),

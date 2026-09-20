@@ -22,6 +22,7 @@ namespace Tablo.Application
 
             services.AddScoped<IReportsService, ReportsService>();
             services.AddScoped<IPlatformAdminService, PlatformAdminService>();
+            services.AddScoped<IAuditLogService, AuditLogService>();
 
             return services;
         }

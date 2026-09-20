@@ -23,6 +23,9 @@ namespace Tablo.IntegrationTests
     /// </summary>
     public class TabloWebApplicationFactory : WebApplicationFactory<Program>
     {
+        private static readonly object _migrationLock = new object();
+        private static bool _dbInitialized = false;
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
@@ -64,12 +67,21 @@ namespace Tablo.IntegrationTests
                 using var scope = sp.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-                // Safely migrate the database
-                db.Database.Migrate();
+                // Safely migrate the database exactly once
+                lock (_migrationLock)
+                {
+                    if (!_dbInitialized)
+                    {
+                        db.Database.EnsureDeleted();
+                        db.Database.Migrate();
 
-                // Seed default permissions and roles
-                var initializer = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitializer>();
-                initializer.SeedAsync().GetAwaiter().GetResult();
+                        // Seed default permissions and roles
+                        var initializer = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitializer>();
+                        initializer.SeedAsync().GetAwaiter().GetResult();
+                        initializer.SeedDemoDataAsync().GetAwaiter().GetResult();
+                        _dbInitialized = true;
+                    }
+                }
             });
         }
     }

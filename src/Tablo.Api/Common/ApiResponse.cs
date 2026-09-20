@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 namespace Tablo.Api.Common
 {
@@ -8,6 +8,7 @@ namespace Tablo.Api.Common
         public T? Data { get; set; }
         public string? Message { get; set; }
         public IDictionary<string, string[]>? Errors { get; set; }
+        public string? CorrelationId { get; set; }
 
         public static ApiResponse<T> Success(T data, string? message = null)
         {

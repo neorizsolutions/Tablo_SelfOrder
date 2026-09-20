@@ -11,9 +11,11 @@ namespace Tablo.Application.PlatformAdmin
         bool IsActive,
         string OwnerUsername,
         string OwnerEmail,
+        bool OwnerIsActive,
         DateTime CreatedAtUtc,
         bool HasPaymentConfigured,
         int MenuItemsCount,
-        int OrdersCount
+        int OrdersCount,
+        Tablo.Domain.Enums.AccessStatus AccessStatus
     );
 }

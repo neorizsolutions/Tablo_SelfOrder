@@ -8,6 +8,14 @@ export interface ApiResponse<T> {
   errors?: Record<string, string[]>;
 }
 
+// ── Shared Enums ────────────────────────────────────────────────────────────
+
+export const AccessStatus = {
+  Active: 0,
+  Blocked: 1,
+} as const;
+export type AccessStatus = typeof AccessStatus[keyof typeof AccessStatus];
+
 // ── Health ──────────────────────────────────────────────────────────────────
 
 export async function fetchHealth(): Promise<ApiResponse<string>> {
@@ -183,17 +191,46 @@ export interface PlatformRestaurantResponse {
   isActive: boolean;
   ownerUsername: string;
   ownerEmail: string;
+  ownerIsActive: boolean;
   createdAtUtc: string;
   hasPaymentConfigured: boolean;
   menuItemsCount: number;
   ordersCount: number;
+  accessStatus: AccessStatus;
 }
 
-export async function fetchPlatformRestaurants(): Promise<ApiResponse<PlatformRestaurantResponse[]>> {
-  return apiClient('/platformadmin/restaurants');
+export interface PagedResponse<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export async function fetchPlatformRestaurants(
+  page: number = 1,
+  pageSize: number = 20,
+  search?: string,
+  isActive?: boolean,
+  sortBy?: string,
+  sortDirection?: string
+): Promise<ApiResponse<PagedResponse<PlatformRestaurantResponse>>> {
+  const params = new URLSearchParams();
+  params.append('page', page.toString());
+  params.append('pageSize', pageSize.toString());
+  if (search) params.append('search', search);
+  if (isActive !== undefined) params.append('isActive', isActive.toString());
+  if (sortBy) params.append('sortBy', sortBy);
+  if (sortDirection) params.append('sortDirection', sortDirection);
+
+  return apiClient(`/platformadmin/restaurants?${params.toString()}`);
 }
 
 export async function fetchPlatformRestaurant(id: string): Promise<ApiResponse<PlatformRestaurantResponse>> {
+  return apiClient(`/platformadmin/restaurants/${id}`);
+}
+
+export async function fetchPlatformRestaurantById(id: string): Promise<ApiResponse<PlatformRestaurantResponse>> {
   return apiClient(`/platformadmin/restaurants/${id}`);
 }
 
@@ -211,12 +248,32 @@ export async function updatePlatformRestaurant(id: string, payload: any): Promis
   });
 }
 
+export async function updateOwnerStatus(restaurantId: string, isActive: boolean): Promise<ApiResponse<boolean>> {
+  return apiClient(`/platformadmin/restaurants/${restaurantId}/owner/status`, {
+    method: 'PUT',
+    body: JSON.stringify({ isActive }),
+  });
+}
+
+export async function blockRestaurantAccess(restaurantId: string): Promise<ApiResponse<boolean>> {
+  return apiClient(`/platformadmin/restaurants/${restaurantId}/access/block`, {
+    method: 'PUT',
+  });
+}
+
+export async function restoreRestaurantAccess(restaurantId: string): Promise<ApiResponse<boolean>> {
+  return apiClient(`/platformadmin/restaurants/${restaurantId}/access/restore`, {
+    method: 'PUT',
+  });
+}
+
 export interface PlatformDashboardRestaurantDto {
   id: string;
   name: string;
   ownerUsername: string;
-  createdUtc: string;
+  createdAtUtc: string;
   isActive: boolean;
+  accessStatus: AccessStatus;
 }
 
 export interface PlatformDashboardOrderDto {
@@ -226,7 +283,7 @@ export interface PlatformDashboardOrderDto {
   total: number;
   status: string;
   paymentStatus: string;
-  createdUtc: string;
+  createdAtUtc: string;
 }
 
 export interface PlatformDashboardSummary {
@@ -271,7 +328,7 @@ export interface PlatformOrderResponse {
   fulfillmentType: string;
   paymentStatus: string;
   items: PlatformOrderItemResponse[];
-  createdUtc: string;
+  createdAtUtc: string;
   publicOrderToken: string;
   customerName: string | null;
   customerPhone: string | null;
@@ -279,6 +336,57 @@ export interface PlatformOrderResponse {
   billProcessedAtUtc: string | null;
 }
 
-export async function fetchPlatformOrders(): Promise<ApiResponse<PlatformOrderResponse[]>> {
-  return apiClient('/platformadmin/orders');
+export async function fetchPlatformOrders(
+  page: number = 1,
+  pageSize: number = 20,
+  search?: string,
+  status?: string,
+  paymentStatus?: string,
+  sortBy?: string,
+  sortDirection?: string
+): Promise<ApiResponse<PagedResponse<PlatformOrderResponse>>> {
+  const params = new URLSearchParams();
+  params.append('page', page.toString());
+  params.append('pageSize', pageSize.toString());
+  if (search) params.append('search', search);
+  if (status) params.append('status', status);
+  if (paymentStatus) params.append('paymentStatus', paymentStatus);
+  if (sortBy) params.append('sortBy', sortBy);
+  if (sortDirection) params.append('sortDirection', sortDirection);
+
+  return apiClient(`/platformadmin/orders?${params.toString()}`);
+}
+
+// ── Audit Logs ──────────────────────────────────────────────────────────────
+
+export interface AuditLogResponse {
+  id: string;
+  actorUserId: string;
+  actorRole: string;
+  action: number;
+  actionName: string;
+  restaurantId?: string;
+  restaurantName?: string;
+  timestampUtc: string;
+  reason?: string;
+  details?: string;
+}
+
+export async function fetchAuditLogs(
+  page: number = 1,
+  pageSize: number = 20,
+  restaurantId?: string,
+  action?: number,
+  startDate?: string,
+  endDate?: string
+): Promise<ApiResponse<PagedResponse<AuditLogResponse>>> {
+  const params = new URLSearchParams();
+  params.append('page', page.toString());
+  params.append('pageSize', pageSize.toString());
+  if (restaurantId) params.append('restaurantId', restaurantId);
+  if (action) params.append('action', action.toString());
+  if (startDate) params.append('startDate', startDate);
+  if (endDate) params.append('endDate', endDate);
+
+  return apiClient(`/platformadmin/audit-logs?${params.toString()}`);
 }

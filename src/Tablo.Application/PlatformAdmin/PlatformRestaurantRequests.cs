@@ -14,4 +14,6 @@ namespace Tablo.Application.PlatformAdmin
         string? Logo,
         bool IsActive
     );
+
+    public record UpdateOwnerStatusRequest(bool IsActive);
 }

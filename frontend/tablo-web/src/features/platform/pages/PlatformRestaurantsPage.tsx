@@ -1,23 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import type { PlatformRestaurantResponse } from '../../../services/api';
-import { fetchPlatformRestaurants, createPlatformRestaurant, updatePlatformRestaurant } from '../../../services/api';
+import { fetchPlatformRestaurants, createPlatformRestaurant, AccessStatus } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { PlusCircle, X, Building2 } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { PasswordInput } from '../../../components/ui/PasswordInput';
+import { useNavigate } from 'react-router-dom';
 
 export const PlatformRestaurantsPage: React.FC = () => {
-  const [restaurants, setRestaurants] = useState<PlatformRestaurantResponse[]>([]);
+  const navigate = useNavigate();
+  const [items, setItems] = useState<PlatformRestaurantResponse[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, ACTIVE, DISABLED
   const [paymentFilter, setPaymentFilter] = useState('ALL'); // ALL, CONFIGURED, NOT_CONFIGURED
+  const sortBy = 'createdAt';
+  const sortDirection = 'desc';
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showManageModal, setShowManageModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,21 +35,38 @@ export const PlatformRestaurantsPage: React.FC = () => {
     ownerPassword: ''
   });
 
-  const [manageForm, setManageForm] = useState<any>(null);
-
   useEffect(() => {
-    loadRestaurants();
-  }, []);
+    // Add a small debounce for search query
+    const delayDebounceFn = setTimeout(() => {
+      loadRestaurants();
+    }, 300);
+    return () => clearTimeout(delayDebounceFn);
+  }, [page, pageSize, searchQuery, statusFilter, sortBy, sortDirection]);
+
+  // When filters change, reset to page 1
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter, sortBy, sortDirection, pageSize]);
 
   const loadRestaurants = async () => {
     try {
       setLoading(true);
-      const res = await fetchPlatformRestaurants();
-      if (res.succeeded) {
-        setRestaurants(res.data || []);
+      const isActive = statusFilter === 'ALL' ? undefined : statusFilter === 'ACTIVE';
+      const res = await fetchPlatformRestaurants(page, pageSize, searchQuery, isActive, sortBy, sortDirection);
+      if (res.succeeded && res.data) {
+        let fetchedItems = res.data.items || [];
+        
+        // Client-side fallback for payment filter since SA-1 didn't implement backend payment filtering for restaurants
+        if (paymentFilter !== 'ALL') {
+           fetchedItems = fetchedItems.filter(r => paymentFilter === 'CONFIGURED' ? r.hasPaymentConfigured : !r.hasPaymentConfigured);
+        }
+
+        setItems(fetchedItems);
+        setTotalCount(res.data.totalCount);
+        setTotalPages(res.data.totalPages);
       }
     } catch (err) {
-
+      console.error(err);
     } finally {
       setLoading(false);
     }
@@ -64,58 +88,14 @@ export const PlatformRestaurantsPage: React.FC = () => {
       }
     } catch (err) {
       setError('An error occurred');
-
     } finally {
       setSaving(false);
     }
   };
 
   const openManageModal = (restaurant: PlatformRestaurantResponse) => {
-    setManageForm({
-      id: restaurant.id,
-      name: restaurant.name,
-      address: restaurant.address || '',
-      phone: restaurant.phone || '',
-      logo: restaurant.logo || '',
-      isActive: restaurant.isActive,
-      ownerEmail: restaurant.ownerEmail,
-      ownerUsername: restaurant.ownerUsername,
-      hasPaymentConfigured: restaurant.hasPaymentConfigured,
-      createdAtUtc: restaurant.createdAtUtc
-    });
-    setError(null);
-    setShowManageModal(true);
+    navigate(`/platform/restaurants/${restaurant.id}`);
   };
-
-  const handleManageSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await updatePlatformRestaurant(manageForm.id, manageForm);
-      if (res.succeeded) {
-        setShowManageModal(false);
-        loadRestaurants();
-      } else {
-        setError(res.message || 'Failed to update restaurant');
-      }
-    } catch (err) {
-      setError('An error occurred');
-
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const filteredRestaurants = restaurants.filter(r => {
-    const matchesSearch = r.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          r.ownerEmail.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' ? true : statusFilter === 'ACTIVE' ? r.isActive : !r.isActive;
-    const matchesPayment = paymentFilter === 'ALL' ? true : paymentFilter === 'CONFIGURED' ? r.hasPaymentConfigured : !r.hasPaymentConfigured;
-    
-    return matchesSearch && matchesStatus && matchesPayment;
-  });
 
   return (
     <AppShell>
@@ -183,14 +163,21 @@ export const PlatformRestaurantsPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredRestaurants.map((r) => (
+                    {items.map((r) => (
                       <tr key={r.id} className="border-b">
                         <td className="px-4 py-3 font-medium">{r.name}</td>
                         <td className="px-4 py-3 text-gray-500">{r.ownerEmail}</td>
                         <td className="px-4 py-3">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                            {r.isActive ? 'Active' : 'Disabled'}
-                          </span>
+                          <div className="flex flex-col gap-1 items-start">
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                              {r.isActive ? 'Active' : 'Disabled'}
+                            </span>
+                            {r.accessStatus === AccessStatus.Blocked && (
+                              <span className="px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-700">
+                                Blocked
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           {r.hasPaymentConfigured ? (
@@ -207,8 +194,52 @@ export const PlatformRestaurantsPage: React.FC = () => {
                         </td>
                       </tr>
                     ))}
+                    {items.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                          No restaurants found.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
+              </div>
+            )}
+            
+            {/* Pagination Controls */}
+            {!loading && totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 sm:px-6 mt-4 rounded-b-xl">
+                <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm text-gray-700">
+                      Showing <span className="font-medium">{(page - 1) * pageSize + 1}</span> to <span className="font-medium">{Math.min(page * pageSize, totalCount)}</span> of{' '}
+                      <span className="font-medium">{totalCount}</span> results
+                    </p>
+                  </div>
+                  <div>
+                    <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                      <button
+                        onClick={() => setPage(p => Math.max(1, p - 1))}
+                        disabled={page === 1}
+                        className="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50"
+                      >
+                        <span className="sr-only">Previous</span>
+                        &larr;
+                      </button>
+                      <span className="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 focus:outline-offset-0">
+                        {page} / {totalPages}
+                      </span>
+                      <button
+                        onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                        disabled={page === totalPages}
+                        className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50"
+                      >
+                        <span className="sr-only">Next</span>
+                        &rarr;
+                      </button>
+                    </nav>
+                  </div>
+                </div>
               </div>
             )}
           </CardContent>
@@ -285,101 +316,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
           </div>
         )}
 
-        {showManageModal && manageForm && (
-          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
-              <button
-                onClick={() => setShowManageModal(false)}
-                className="absolute top-4 right-4 text-gray-500 hover:text-gray-900 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-              <form onSubmit={handleManageSubmit} className="p-6 space-y-4">
-                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-purple-500" /> Manage Restaurant
-                </h3>
-                {error && (
-                  <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 p-3 rounded-xl text-xs font-semibold">
-                    {error}
-                  </div>
-                )}
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Restaurant Name</label>
-                  <Input
-                    required
-                    value={manageForm.name}
-                    onChange={e => setManageForm({...manageForm, name: e.target.value})}
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
-                  />
-                </div>
-                
-                {/* Read-Only Details Grid */}
-                <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs">
-                  <div>
-                    <span className="block text-gray-400 font-bold mb-1">Owner</span>
-                    <span className="text-gray-900">{manageForm.ownerUsername}</span>
-                  </div>
-                  <div>
-                    <span className="block text-gray-400 font-bold mb-1">Owner Email</span>
-                    <span className="text-gray-900">{manageForm.ownerEmail}</span>
-                  </div>
-                  <div>
-                    <span className="block text-gray-400 font-bold mb-1">Created Date</span>
-                    <span className="text-gray-900">{new Date(manageForm.createdAtUtc).toLocaleDateString()}</span>
-                  </div>
-                  <div>
-                    <span className="block text-gray-400 font-bold mb-1">Payment Configuration</span>
-                    {manageForm.hasPaymentConfigured ? (
-                      <span className="text-emerald-400 font-semibold">✓ Configured</span>
-                    ) : (
-                      <span className="text-gray-500">Not Configured</span>
-                    )}
-                  </div>
-                </div>
 
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Address (Optional)</label>
-                  <Input
-                    value={manageForm.address}
-                    onChange={e => setManageForm({...manageForm, address: e.target.value})}
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Phone (Optional)</label>
-                  <Input
-                    value={manageForm.phone}
-                    onChange={e => setManageForm({...manageForm, phone: e.target.value})}
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
-                  />
-                </div>
-                <div className="flex items-center gap-3 mt-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
-                  <input
-                    type="checkbox"
-                    id="isActiveToggle"
-                    checked={manageForm.isActive}
-                    onChange={e => setManageForm({...manageForm, isActive: e.target.checked})}
-                    className="w-4 h-4 rounded text-purple-500 focus:ring-purple-500 focus:ring-offset-slate-950 bg-white border-gray-300 cursor-pointer"
-                  />
-                  <div className="flex flex-col">
-                    <label htmlFor="isActiveToggle" className="text-sm font-semibold text-gray-900 cursor-pointer">
-                      Tenant Active Status
-                    </label>
-                    <span className="text-[10px] text-gray-500">If disabled, the public menu and orders will be completely inaccessible.</span>
-                  </div>
-                </div>
-                
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full py-2.5 bg-gradient-to-r from-purple-500 to-purple-600 text-white font-bold rounded-xl text-sm transition-all cursor-pointer mt-2"
-                >
-                  {saving ? 'Saving...' : 'Save Changes'}
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
 
       </div>
     </AppShell>

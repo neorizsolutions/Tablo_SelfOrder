@@ -21,10 +21,10 @@ namespace Tablo.Api.Controllers.v1
         }
 
         [HttpGet("restaurants")]
-        public async Task<ActionResult<ApiResponse<IEnumerable<PlatformRestaurantResponse>>>> GetRestaurants()
+        public async Task<ActionResult<ApiResponse<Tablo.Application.Common.Models.PagedResponse<PlatformRestaurantResponse>>>> GetRestaurants([FromQuery] GetPlatformRestaurantsQuery query)
         {
-            var response = await _platformAdminService.GetRestaurantsAsync();
-            return Ok(ApiResponse<IEnumerable<PlatformRestaurantResponse>>.Success(response, "Restaurants retrieved successfully."));
+            var response = await _platformAdminService.GetRestaurantsAsync(query);
+            return Ok(ApiResponse<Tablo.Application.Common.Models.PagedResponse<PlatformRestaurantResponse>>.Success(response, "Restaurants retrieved successfully."));
         }
 
         [HttpGet("restaurants/{id:guid}")]
@@ -48,6 +48,29 @@ namespace Tablo.Api.Controllers.v1
             return Ok(ApiResponse<PlatformRestaurantResponse>.Success(response, "Restaurant updated successfully."));
         }
 
+
+
+        [HttpPut("restaurants/{id:guid}/owner/status")]
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateOwnerStatus(Guid id, [FromBody] UpdateOwnerStatusRequest request)
+        {
+            await _platformAdminService.UpdateOwnerStatusAsync(id, request);
+            return Ok(ApiResponse<bool>.Success(true, "Owner status updated successfully."));
+        }
+
+        [HttpPut("restaurants/{id:guid}/access/block")]
+        public async Task<ActionResult<ApiResponse<bool>>> BlockRestaurantAccess(Guid id)
+        {
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Blocked);
+            return Ok(ApiResponse<bool>.Success(true, "Restaurant access blocked successfully."));
+        }
+
+        [HttpPut("restaurants/{id:guid}/access/restore")]
+        public async Task<ActionResult<ApiResponse<bool>>> RestoreRestaurantAccess(Guid id)
+        {
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Active);
+            return Ok(ApiResponse<bool>.Success(true, "Restaurant access restored successfully."));
+        }
+
         [HttpGet("dashboard")]
         public async Task<ActionResult<ApiResponse<PlatformDashboardSummary>>> GetDashboardSummary()
         {
@@ -56,10 +79,18 @@ namespace Tablo.Api.Controllers.v1
         }
 
         [HttpGet("orders")]
-        public async Task<ActionResult<ApiResponse<IEnumerable<PlatformOrderResponse>>>> GetOrders()
+        public async Task<ActionResult<ApiResponse<Tablo.Application.Common.Models.PagedResponse<PlatformOrderResponse>>>> GetOrders([FromQuery] GetPlatformOrdersQuery query)
         {
-            var response = await _platformAdminService.GetPlatformOrdersAsync();
-            return Ok(ApiResponse<IEnumerable<PlatformOrderResponse>>.Success(response, "Platform orders retrieved successfully."));
+            var response = await _platformAdminService.GetPlatformOrdersAsync(query);
+            return Ok(ApiResponse<Tablo.Application.Common.Models.PagedResponse<PlatformOrderResponse>>.Success(response, "Platform orders retrieved successfully."));
         }
+
+        [HttpGet("audit-logs")]
+        public async Task<ActionResult<ApiResponse<Tablo.Application.Common.Models.PagedResponse<AuditLogResponse>>>> GetAuditLogs([FromServices] IAuditLogService auditLogService, [FromQuery] GetAuditLogsQuery query)
+        {
+            var response = await auditLogService.GetAuditLogsAsync(query);
+            return Ok(ApiResponse<Tablo.Application.Common.Models.PagedResponse<AuditLogResponse>>.Success(response, "Audit logs retrieved successfully."));
+        }
+
     }
 }

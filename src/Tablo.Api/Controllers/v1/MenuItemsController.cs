@@ -9,10 +9,13 @@ using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Menu;
 
+using Tablo.Api.Filters;
+
 namespace Tablo.Api.Controllers.v1
 {
     [ApiVersion("1.0")]
     [Authorize]
+    [RequireActiveRestaurant]
     [Route("api/v{version:apiVersion}/menu/items")]
     public class MenuItemsController : ApiControllerBase
     {

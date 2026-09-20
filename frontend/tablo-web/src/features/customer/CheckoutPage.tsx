@@ -89,6 +89,9 @@ export default function CheckoutPage() {
     ]).then(([menuRes, orderRes]) => {
       if (menuRes.succeeded && menuRes.data) {
         setMenu(menuRes.data);
+      } else {
+        navigate(`/menu/${qrToken}`);
+        return;
       }
       if (orderRes.succeeded && orderRes.data) {
         setOrderData(orderRes.data);

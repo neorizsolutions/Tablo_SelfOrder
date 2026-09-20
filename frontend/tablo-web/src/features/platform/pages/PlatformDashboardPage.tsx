@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
-import { fetchPlatformDashboardSummary } from '../../../services/api';
+import { fetchPlatformDashboardSummary, AccessStatus } from '../../../services/api';
 import type { PlatformDashboardSummary } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Building2, ShoppingBag, DollarSign, Activity } from 'lucide-react';
@@ -137,10 +137,17 @@ export const PlatformDashboardPage: React.FC = () => {
                         <p className="text-xs text-gray-500">{r.ownerUsername}</p>
                       </div>
                       <div className="text-right">
-                        <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${r.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
-                          {r.isActive ? 'ACTIVE' : 'DISABLED'}
-                        </span>
-                        <p className="text-[10px] text-gray-400 mt-1">{new Date(r.createdUtc).toLocaleDateString()}</p>
+                        <div className="flex flex-col gap-1 items-end">
+                          <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${r.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                            {r.isActive ? 'ACTIVE' : 'DISABLED'}
+                          </span>
+                          {r.accessStatus === AccessStatus.Blocked && (
+                            <span className="px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-700">
+                              BLOCKED
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-1">{new Date(r.createdAtUtc).toLocaleDateString()}</p>
                       </div>
                     </div>
                   ))}
@@ -170,7 +177,7 @@ export const PlatformDashboardPage: React.FC = () => {
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-bold text-gray-500 uppercase">{o.status}</p>
-                        <p className="text-[10px] text-gray-400 mt-0.5">{new Date(o.createdUtc).toLocaleString()}</p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">{new Date(o.createdAtUtc).toLocaleString()}</p>
                       </div>
                     </div>
                   ))}

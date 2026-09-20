@@ -143,6 +143,19 @@ export async function apiClient<T>(
        if (data.Errors) data.errors = data.Errors;
     }
 
+    if (!response.ok) {
+       const correlationId = response.headers.get('x-correlation-id') || data.correlationId || data.CorrelationId;
+       if (correlationId) {
+         console.error(`API Error [${response.status}] at ${url}. Correlation ID: ${correlationId}`);
+       } else {
+         console.error(`API Error [${response.status}] at ${url}.`);
+       }
+    }
+
+    if (response.status === 403 && (data.message === "Your account access has been blocked by the platform administrator." || data.Message === "Your account access has been blocked by the platform administrator.")) {
+      window.dispatchEvent(new CustomEvent('account-blocked'));
+    }
+
     // Map PascalCase to camelCase if they exist
     if (data.Succeeded !== undefined) data.succeeded = data.Succeeded;
     if (data.Message !== undefined) data.message = data.Message;

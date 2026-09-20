@@ -52,10 +52,10 @@ export default function MenuPage() {
     async function initSignalR() {
       try {
         const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr');
-        const backendUrl = ENV.API_BASE_URL || '';
+        const signalRUrl = ENV.SIGNALR_BASE_URL || '';
         
         connection = new HubConnectionBuilder()
-          .withUrl(`${backendUrl}/hubs/inventory`)
+          .withUrl(`${signalRUrl}/hubs/inventory`)
           .withAutomaticReconnect()
           .configureLogging(LogLevel.Information)
           .build();

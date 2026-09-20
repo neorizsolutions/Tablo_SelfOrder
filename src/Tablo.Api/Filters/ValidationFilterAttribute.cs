@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -49,6 +49,9 @@ namespace Tablo.Api.Filters
 
             if (errors.Count > 0)
             {
+                var logger = context.HttpContext.RequestServices.GetService(typeof(Microsoft.Extensions.Logging.ILogger<ValidationFilterAttribute>)) as Microsoft.Extensions.Logging.ILogger<ValidationFilterAttribute>;
+                logger?.LogWarning("Validation failed for {Path} with errors: {@Errors}", context.HttpContext.Request.Path, errors.Keys);
+
                 var response = ApiResponse<object>.Failure(errors, "Validation failed.");
                 context.Result = new BadRequestObjectResult(response);
                 return;
