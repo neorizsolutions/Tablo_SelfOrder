@@ -28,7 +28,7 @@ export const PlatformAuditLogsPage: React.FC = () => {
       } else {
         setError(res.message || 'Failed to load audit logs.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       setError('An error occurred while fetching audit logs.');
     } finally {
       setLoading(false);

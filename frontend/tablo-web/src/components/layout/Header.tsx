@@ -52,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMob
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={() => setDropdownOpen(prev => !prev)}
-            className="flex items-center gap-2.5 p-1.5 sm:px-3 sm:py-1.5 rounded-lg hover:bg-gray-100 transition-colors focus:outline-none border border-transparent hover:border-gray-200"
+            className="flex items-center gap-2.5 p-1.5 sm:px-3 sm:py-1.5 rounded-lg hover:bg-gray-50 transition-colors focus:outline-none focus:ring-2 focus:ring-green-500/50 border border-transparent hover:border-gray-200"
           >
             <Avatar name={user?.name || user?.email || 'User'} size="sm" />
             <div className="hidden md:flex flex-col text-left">
@@ -66,7 +66,7 @@ export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMob
 
           {/* Dropdown Menu */}
           {dropdownOpen && (
-            <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-xl shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-xl shadow-lg py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="px-4 py-3 border-b border-gray-100">
                 <p className="text-xs font-bold text-gray-900 truncate">{user?.name}</p>
                 <p className="text-xs text-gray-500 truncate mt-0.5">{user?.email}</p>

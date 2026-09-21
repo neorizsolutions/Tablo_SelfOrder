@@ -136,19 +136,6 @@ export interface OrderResponse {
   billProcessedAtUtc?: string;
 }
 
-export interface PlatformDashboardSummary {
-  totalRestaurants: number;
-  activeRestaurants: number;
-  disabledRestaurants: number;
-  todayOrders: number;
-  todayPaidOrders: number;
-  todayRevenue: number;
-  totalOrders: number;
-  totalRevenue: number;
-  recentRestaurants: { id: string; name: string; ownerUsername: string; createdAtUtc: string; isActive: boolean; }[];
-  recentOrders: { id: string; orderNumber: string; restaurantName: string; total: number; status: string; paymentStatus: string; createdAtUtc: string; }[];
-}
-
 export interface PlatformOrderResponse extends OrderResponse {
   restaurantName: string;
 }
@@ -369,7 +356,7 @@ export const adminApi = {
   },
 
   // ── Restaurant Profile ───────────────────────────────────────────────────
-  async  getProfile(): Promise<ApiResponse<RestaurantProfile>> {
+  async getProfile(): Promise<ApiResponse<RestaurantProfile>> {
     return apiClient<RestaurantProfile>('/restaurants/me');
   },
 
@@ -396,11 +383,8 @@ export const adminApi = {
   },
 
   // ── Platform Admin ───────────────────────────────────────────────────────
-  async getPlatformDashboardSummary(): Promise<ApiResponse<PlatformDashboardSummary>> {
-    return apiClient<PlatformDashboardSummary>('/platformadmin/dashboard');
-  },
-
   async getPlatformOrders(): Promise<ApiResponse<PlatformOrderResponse[]>> {
     return apiClient<PlatformOrderResponse[]>('/platformadmin/orders');
   },
 };
+

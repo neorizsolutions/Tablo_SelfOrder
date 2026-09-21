@@ -33,7 +33,7 @@ export const ReportsDashboardPage: React.FC = () => {
     };
   };
 
-  const loadReports = async () => {
+  const loadReports = React.useCallback(async () => {
     setLoading(true); setError(null);
     try {
       const dates = getDates(rangeType);
@@ -49,12 +49,12 @@ export const ReportsDashboardPage: React.FC = () => {
       } else {
         setError(res.message ?? 'Failed to retrieve reports.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       setError('An error occurred loading statistics.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [rangeType, startDate, endDate]);
 
   const handleExport = async () => {
     setExporting(true);
@@ -75,7 +75,7 @@ export const ReportsDashboardPage: React.FC = () => {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       setError('Failed to export reports.');
     } finally {
@@ -83,7 +83,7 @@ export const ReportsDashboardPage: React.FC = () => {
     }
   };
 
-  useEffect(() => { loadReports(); }, [rangeType, startDate, endDate]);
+  useEffect(() => { loadReports(); }, [loadReports]);
 
   const renderDailySalesChart = () => {
     if (!reports?.dailySales || reports.dailySales.length === 0) {

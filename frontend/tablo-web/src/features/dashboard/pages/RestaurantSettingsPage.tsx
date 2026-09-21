@@ -36,7 +36,7 @@ export const RestaurantSettingsPage: React.FC = () => {
   const [paymentWebhookSecret, setPaymentWebhookSecret] = useState('');
   const [showPaymentFields, setShowPaymentFields] = useState(false);
 
-  const loadSettings = async () => {
+  const loadSettings = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -61,17 +61,17 @@ export const RestaurantSettingsPage: React.FC = () => {
       } else {
         setError(settingsRes.message ?? 'Failed to retrieve settings.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       setError('An error occurred loading settings.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadSettings();
-  }, []);
+  }, [loadSettings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,7 +105,7 @@ export const RestaurantSettingsPage: React.FC = () => {
       } else {
         setError(res.message ?? 'Failed to update settings.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       setError('Failed to update settings.');
     } finally {

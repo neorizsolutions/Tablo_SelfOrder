@@ -4,7 +4,8 @@ import type { PlatformRestaurantResponse } from '../../../services/api';
 import { fetchPlatformRestaurants, createPlatformRestaurant, AccessStatus } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
-import { PlusCircle, X, Building2 } from 'lucide-react';
+import { Badge } from '../../../components/ui/Badge';
+import { PlusCircle, X, Building2, Search, XCircle } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { PasswordInput } from '../../../components/ui/PasswordInput';
 import { useNavigate } from 'react-router-dom';
@@ -65,7 +66,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
         setTotalCount(res.data.totalCount);
         setTotalPages(res.data.totalPages);
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       console.error(err);
     } finally {
       setLoading(false);
@@ -86,7 +87,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
       } else {
         setError(res.message || 'Failed to create restaurant');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       setError('An error occurred');
     } finally {
       setSaving(false);
@@ -99,108 +100,131 @@ export const PlatformRestaurantsPage: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-gray-900">Manage Restaurants</h1>
-          <Button className="bg-purple-600 hover:bg-purple-700" onClick={() => { setError(null); setShowAddModal(true); }}>
+      <div className="space-y-8 select-none max-w-7xl mx-auto pb-10">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+          <div>
+            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Restaurants</h1>
+            <p className="text-gray-500 text-sm mt-2 font-medium">Manage restaurants and platform access across TABLO.</p>
+          </div>
+          <Button variant="primary" onClick={() => { setError(null); setShowAddModal(true); }}>
             <PlusCircle className="w-4 h-4 mr-2" />
             Add Restaurant
           </Button>
         </div>
 
         {/* Filters */}
-        <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col md:flex-row gap-4 select-none">
-          <Input 
-            placeholder="Search by restaurant or owner email..." 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-gray-50 text-gray-900 border-gray-200 w-full md:w-64"
-          />
-          <div className="flex gap-2 items-center text-xs">
-            <span className="text-gray-400 font-bold uppercase mr-2">Status</span>
-            {['ALL', 'ACTIVE', 'DISABLED'].map(f => (
-              <button 
-                key={f}
-                onClick={() => setStatusFilter(f)}
-                className={`px-3 py-1.5 rounded-lg transition-all ${statusFilter === f ? 'bg-purple-600 text-white' : 'bg-gray-50 text-gray-500 hover:text-gray-900 border border-gray-200'}`}
-              >
-                {f}
-              </button>
-            ))}
+        <div className="bg-white p-4 border border-gray-200 rounded-xl flex flex-col md:flex-row gap-4 shadow-sm items-center justify-between">
+          <div className="relative w-full md:w-80">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Input 
+              placeholder="Search by restaurant or owner..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 bg-gray-50 text-gray-900 border-gray-200 w-full"
+            />
           </div>
-          <div className="flex gap-2 items-center text-xs">
-            <span className="text-gray-400 font-bold uppercase mr-2">Payment</span>
-            {['ALL', 'CONFIGURED', 'NOT_CONFIGURED'].map(f => (
-              <button 
-                key={f}
-                onClick={() => setPaymentFilter(f)}
-                className={`px-3 py-1.5 rounded-lg transition-all ${paymentFilter === f ? 'bg-purple-600 text-white' : 'bg-gray-50 text-gray-500 hover:text-gray-900 border border-gray-200'}`}
-              >
-                {f === 'NOT_CONFIGURED' ? 'NOT CONFIGURED' : f}
-              </button>
-            ))}
+          
+          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center w-full md:w-auto">
+            <div className="flex gap-1.5 items-center bg-gray-50 p-1 rounded-lg border border-gray-100">
+              {['ALL', 'ACTIVE', 'DISABLED'].map(f => (
+                <button 
+                  key={f}
+                  onClick={() => setStatusFilter(f)}
+                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider ${statusFilter === f ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-1.5 items-center bg-gray-50 p-1 rounded-lg border border-gray-100">
+              {['ALL', 'CONFIGURED', 'NOT_CONFIGURED'].map(f => (
+                <button 
+                  key={f}
+                  onClick={() => setPaymentFilter(f)}
+                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider ${paymentFilter === f ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  {f === 'NOT_CONFIGURED' ? 'NO PAYMENT' : f === 'CONFIGURED' ? 'PAYMENT' : 'ALL'}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>All Tenants</CardTitle>
+        <Card className="border-gray-100 shadow-sm">
+          <CardHeader className="border-b border-gray-50 bg-gray-50/50 pb-4">
+            <CardTitle className="text-sm font-semibold text-gray-800">All Tenants</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             {loading ? (
-              <div>Loading...</div>
+              <div className="flex justify-center items-center min-h-[400px]">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+              </div>
+            ) : items.length === 0 ? (
+              <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8">
+                <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4 border border-gray-100">
+                  <Building2 className="w-8 h-8 text-gray-400" />
+                </div>
+                <h3 className="text-sm font-bold text-gray-900 mb-1">No restaurants found</h3>
+                <p className="text-sm text-gray-500 max-w-sm">Try adjusting your search query or modifying the current active filters to find what you're looking for.</p>
+              </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs text-gray-500 bg-gray-50 uppercase">
+                <table className="w-full text-sm text-left whitespace-nowrap">
+                  <thead className="text-[11px] font-bold text-gray-400 bg-gray-50/80 uppercase tracking-wider">
                     <tr>
-                      <th className="px-4 py-3">Restaurant Name</th>
-                      <th className="px-4 py-3">Owner Email</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Payment Configured</th>
-                      <th className="px-4 py-3">Created At</th>
-                      <th className="px-4 py-3">Actions</th>
+                      <th className="px-6 py-4">Restaurant</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4">Payment</th>
+                      <th className="px-6 py-4">Created At</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-gray-50">
                     {items.map((r) => (
-                      <tr key={r.id} className="border-b">
-                        <td className="px-4 py-3 font-medium">{r.name}</td>
-                        <td className="px-4 py-3 text-gray-500">{r.ownerEmail}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-col gap-1 items-start">
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                              {r.isActive ? 'Active' : 'Disabled'}
-                            </span>
+                      <tr key={r.id} className="hover:bg-gray-50/50 transition-colors group">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-4">
+                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-50 to-emerald-50 flex items-center justify-center text-green-700 font-bold text-sm shrink-0 border border-green-100">
+                              {r.name.substring(0, 2).toUpperCase()}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-gray-900 text-sm">{r.name}</p>
+                              <p className="text-xs text-gray-500 font-medium mt-0.5">{r.ownerEmail}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="flex flex-col gap-1.5 items-start">
+                            <Badge variant={r.isActive ? 'emerald' : 'slate'} size="sm">
+                              {r.isActive ? 'ACTIVE' : 'DISABLED'}
+                            </Badge>
                             {r.accessStatus === AccessStatus.Blocked && (
-                              <span className="px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-700">
-                                Blocked
-                              </span>
+                              <Badge variant="rose" size="sm" className="flex items-center gap-1">
+                                <XCircle className="w-3 h-3" /> BLOCKED
+                              </Badge>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-6 py-4">
                           {r.hasPaymentConfigured ? (
-                            <span className="text-green-600 font-medium">Yes</span>
+                            <span className="text-xs font-bold text-gray-600 bg-gray-100 px-2.5 py-1 rounded-md border border-gray-200">
+                              Configured
+                            </span>
                           ) : (
-                            <span className="text-gray-400">No</span>
+                            <span className="text-xs font-bold text-gray-400">Not configured</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-gray-500">
-                          {new Date(r.createdAtUtc).toLocaleDateString()}
+                        <td className="px-6 py-4 text-[13px] font-medium text-gray-500">
+                          {new Date(r.createdAtUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                         </td>
-                        <td className="px-4 py-3">
-                          <Button variant="outline" size="sm" onClick={() => openManageModal(r)}>Manage</Button>
+                        <td className="px-6 py-4 text-right">
+                          <Button variant="outline" size="sm" onClick={() => openManageModal(r)} className="opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100">
+                            Manage
+                          </Button>
                         </td>
                       </tr>
                     ))}
-                    {items.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                          No restaurants found.
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
               </div>
@@ -208,31 +232,31 @@ export const PlatformRestaurantsPage: React.FC = () => {
             
             {/* Pagination Controls */}
             {!loading && totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 sm:px-6 mt-4 rounded-b-xl">
+              <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/30 px-6 py-4">
                 <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-sm text-gray-700">
-                      Showing <span className="font-medium">{(page - 1) * pageSize + 1}</span> to <span className="font-medium">{Math.min(page * pageSize, totalCount)}</span> of{' '}
-                      <span className="font-medium">{totalCount}</span> results
+                    <p className="text-[13px] text-gray-500 font-medium">
+                      Showing <span className="font-bold text-gray-900">{(page - 1) * pageSize + 1}</span> to <span className="font-bold text-gray-900">{Math.min(page * pageSize, totalCount)}</span> of{' '}
+                      <span className="font-bold text-gray-900">{totalCount}</span> results
                     </p>
                   </div>
                   <div>
-                    <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                    <nav className="isolate inline-flex -space-x-px rounded-lg shadow-sm" aria-label="Pagination">
                       <button
                         onClick={() => setPage(p => Math.max(1, p - 1))}
                         disabled={page === 1}
-                        className="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50"
+                        className="relative inline-flex items-center rounded-l-lg px-3 py-2 text-gray-400 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 transition-colors"
                       >
                         <span className="sr-only">Previous</span>
                         &larr;
                       </button>
-                      <span className="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 focus:outline-offset-0">
+                      <span className="relative inline-flex items-center px-4 py-2 text-sm font-bold text-gray-700 ring-1 ring-inset ring-gray-200 bg-white focus:outline-offset-0">
                         {page} / {totalPages}
                       </span>
                       <button
                         onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                         disabled={page === totalPages}
-                        className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50"
+                        className="relative inline-flex items-center rounded-r-lg px-3 py-2 text-gray-400 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 transition-colors"
                       >
                         <span className="sr-only">Next</span>
                         &rarr;
@@ -256,10 +280,10 @@ export const PlatformRestaurantsPage: React.FC = () => {
               </button>
               <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
                 <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-purple-500" /> Create Restaurant Tenant
+                  <Building2 className="w-5 h-5 text-green-600" /> Create Restaurant Tenant
                 </h3>
                 {error && (
-                  <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 p-3 rounded-xl text-xs font-semibold">
+                  <div className="bg-red-50 border border-red-200 text-red-600 p-3 rounded-xl text-xs font-semibold text-center">
                     {error}
                   </div>
                 )}
@@ -304,13 +328,14 @@ export const PlatformRestaurantsPage: React.FC = () => {
                     className="w-full bg-gray-50 text-gray-900 border-gray-200"
                   />
                 </div>
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
                   disabled={saving}
-                  className="w-full py-2.5 bg-gradient-to-r from-purple-500 to-purple-600 text-white font-bold rounded-xl text-sm transition-all cursor-pointer mt-2"
+                  className="w-full mt-4"
                 >
                   {saving ? 'Creating...' : 'Create Tenant'}
-                </button>
+                </Button>
               </form>
             </div>
           </div>

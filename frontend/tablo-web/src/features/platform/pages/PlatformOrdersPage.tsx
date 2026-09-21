@@ -41,7 +41,7 @@ export const PlatformOrdersPage: React.FC = () => {
         setTotalCount(res.data.totalCount);
         setTotalPages(res.data.totalPages);
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       console.error(err);
     } finally {
       setLoading(false);

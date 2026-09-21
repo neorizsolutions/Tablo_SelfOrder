@@ -111,7 +111,7 @@ export default function MenuPage() {
             if (res.succeeded && res.data && isMounted) setMenu(res.data);
           });
         });
-      } catch (err) {
+      } catch (err) { console.error(err);
         // SignalR init failed
       }
     }

@@ -55,7 +55,7 @@ export const MenuManagementPage: React.FC = () => {
 
   const [saving, setSaving] = useState(false);
 
-  const loadData = async () => {
+  const loadData = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -70,17 +70,17 @@ export const MenuManagementPage: React.FC = () => {
       if (itemRes.succeeded && itemRes.data) {
         setItems(itemRes.data.sort((a, b) => a.displayOrder - b.displayOrder));
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       setError('Failed to load menu database.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   const closeCategoryModal = () => {
     setShowCategoryModal(false);
@@ -128,7 +128,7 @@ export const MenuManagementPage: React.FC = () => {
           alert(res.message ?? 'Failed to create category.');
         }
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Error saving category.');
     } finally {
@@ -224,7 +224,7 @@ export const MenuManagementPage: React.FC = () => {
                 } else {
                    alert(uploadRes.message ?? 'Item created, but failed to upload image.');
                 }
-             } catch (err) {
+             } catch (err) { console.error(err);
 
                 alert('Item created, but error uploading image.');
              } finally {
@@ -240,7 +240,7 @@ export const MenuManagementPage: React.FC = () => {
           alert(errorMsg);
         }
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Error saving item.');
     } finally {
@@ -274,7 +274,7 @@ export const MenuManagementPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to upload image.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Error uploading image.');
     } finally {
@@ -297,7 +297,7 @@ export const MenuManagementPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to remove image.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Error removing image.');
     } finally {
@@ -314,7 +314,7 @@ export const MenuManagementPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to delete category.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
     }
   };
@@ -329,7 +329,7 @@ export const MenuManagementPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to delete item.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
     }
   };
@@ -363,7 +363,7 @@ export const MenuManagementPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to add modifier.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Error adding modifier.');
     } finally {
@@ -386,7 +386,7 @@ export const MenuManagementPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to delete modifier.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
     }
   };

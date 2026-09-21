@@ -37,7 +37,7 @@ export const StockAvailabilityPage: React.FC = () => {
       if (itemRes.succeeded && itemRes.data) {
         setItems(itemRes.data.sort((a, b) => a.displayOrder - b.displayOrder));
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       setError('Failed to retrieve food items database.');
     } finally {
@@ -57,7 +57,7 @@ export const StockAvailabilityPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to update item availability.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Network error updating availability.');
     } finally {
@@ -85,7 +85,7 @@ export const StockAvailabilityPage: React.FC = () => {
       } else {
         alert(res.message ?? 'Failed to update stock.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       alert('Network error updating stock.');
     } finally {

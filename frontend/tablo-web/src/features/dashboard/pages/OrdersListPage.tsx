@@ -47,7 +47,7 @@ export const OrdersListPage: React.FC = () => {
       } else {
         setError(res.message ?? 'Failed to retrieve orders.');
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
 
       setError('An error occurred while loading orders.');
     } finally {

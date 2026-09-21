@@ -48,7 +48,7 @@ export const ScannerPage: React.FC = () => {
       const videoDevices = allDevices.filter(d => d.kind === 'videoinput');
       setDevices(videoDevices);
       return videoDevices;
-    } catch (err) {
+    } catch (err) { console.error(err);
       return [];
     }
   };
@@ -65,13 +65,13 @@ export const ScannerPage: React.FC = () => {
       if (html5QrCodeRef.current.isScanning) {
         try {
           await html5QrCodeRef.current.stop();
-        } catch (err) {
+        } catch (err) { console.error(err);
           // Ignore stop errors if the scanner is already stopped or fails to stop cleanly
         }
       }
       try {
         html5QrCodeRef.current.clear();
-      } catch (err) {
+      } catch (err) { console.error(err);
          // ignore clear errors
       }
       html5QrCodeRef.current = null;

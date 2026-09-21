@@ -95,7 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsLoading(false);
         return false;
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
       setIsLoading(false);
       return false;
@@ -144,7 +144,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsLoading(false);
         return false;
       }
-    } catch (err) {
+    } catch (err) { console.error(err);
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
       setIsLoading(false);
       return false;
