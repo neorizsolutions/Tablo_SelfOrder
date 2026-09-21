@@ -8,8 +8,6 @@ COPY ["src/Tablo.Api/Tablo.Api.csproj", "src/Tablo.Api/"]
 COPY ["src/Tablo.Application/Tablo.Application.csproj", "src/Tablo.Application/"]
 COPY ["src/Tablo.Domain/Tablo.Domain.csproj", "src/Tablo.Domain/"]
 COPY ["src/Tablo.Infrastructure/Tablo.Infrastructure.csproj", "src/Tablo.Infrastructure/"]
-COPY ["tests/Tablo.UnitTests/Tablo.UnitTests.csproj", "tests/Tablo.UnitTests/"]
-COPY ["tests/Tablo.IntegrationTests/Tablo.IntegrationTests.csproj", "tests/Tablo.IntegrationTests/"]
 
 RUN dotnet restore "Tablo.sln"
 
