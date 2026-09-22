@@ -42,6 +42,10 @@ namespace Tablo.Application.Services
 
         public async Task<LoginResponse> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default)
         {
+            if (request == null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            {
+                throw new DomainException("Invalid email or password.");
+            }
             var employee = await _context.Employees
                 .IgnoreQueryFilters()
                 .Include(e => e.Role)
