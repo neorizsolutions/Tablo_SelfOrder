@@ -35,7 +35,7 @@ namespace Tablo.UnitTests
                 .Options;
 
             _dbContext = new ApplicationDbContext(options, _fakeTenant, new FakeEncryptionService());
-            _orderService = new OrderService(_dbContext, _fakeTenant, new FakeInventoryNotifier());
+            _orderService = new OrderService(_dbContext, _fakeTenant, new FakeInventoryNotifier(), _fakeStorage);
             _menuService = new MenuService(_dbContext, _fakeTenant, _fakeStorage);
             _tableService = new TableService(_dbContext);
         }
