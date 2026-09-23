@@ -23,6 +23,9 @@ export interface BarcodeOrderResponse {
   createdAtUtc: string;
   billProcessed: boolean;
   billProcessedAtUtc?: string;
+  restaurantAddress?: string;
+  restaurantPhone?: string;
+  restaurantLogoUrl?: string;
 }
 
 export const collectionApi = {
