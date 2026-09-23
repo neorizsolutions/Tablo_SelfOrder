@@ -274,8 +274,21 @@ export const ScannerPage: React.FC = () => {
         {scannedOrder && (
           <div id="receipt-container" className="bg-gray-50 rounded-xl border border-green-200 p-6 md:p-8 backdrop-blur-md">
             <div className="text-center mb-6">
-              <h2 className="text-xl font-bold uppercase tracking-widest text-gray-900 receipt-text">TABLO DEMO CAFÉ</h2>
-              <h3 className="text-lg font-semibold mt-2 receipt-text">PAID BILL</h3>
+              {scannedOrder.restaurantLogoUrl && (
+                <div className="flex justify-center mb-4">
+                  <img src={scannedOrder.restaurantLogoUrl} alt="Restaurant Logo" className="h-16 object-contain" />
+                </div>
+              )}
+              <h2 className="text-xl font-bold uppercase tracking-widest text-gray-900 receipt-text">
+                {scannedOrder.restaurantName || "RESTAURANT"}
+              </h2>
+              {scannedOrder.restaurantAddress && (
+                <p className="text-xs text-gray-600 receipt-text mt-1 whitespace-pre-wrap">{scannedOrder.restaurantAddress}</p>
+              )}
+              {scannedOrder.restaurantPhone && (
+                <p className="text-xs text-gray-600 receipt-text mt-1">{scannedOrder.restaurantPhone}</p>
+              )}
+              <h3 className="text-lg font-semibold mt-4 receipt-text">PAID BILL</h3>
               {scannedOrder.billProcessed && (
                 <div className="mt-2 inline-block bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg text-xs font-bold receipt-text no-print">
                   ✓ PROCESSED

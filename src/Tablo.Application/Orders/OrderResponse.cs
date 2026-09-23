@@ -23,6 +23,10 @@ namespace Tablo.Application.Orders
         string? CustomerName = null,
         string? CustomerPhone = null,
         bool BillProcessed = false,
-        DateTime? BillProcessedAtUtc = null
+        DateTime? BillProcessedAtUtc = null,
+        string? RestaurantName = null,
+        string? RestaurantAddress = null,
+        string? RestaurantPhone = null,
+        string? RestaurantLogoUrl = null
     );
 }

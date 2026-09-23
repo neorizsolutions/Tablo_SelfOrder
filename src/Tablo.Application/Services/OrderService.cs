@@ -19,12 +19,14 @@ namespace Tablo.Application.Services
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
         private readonly IInventoryNotifier _inventoryNotifier;
+        private readonly IStorageService _storageService;
 
-        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant, IInventoryNotifier inventoryNotifier)
+        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant, IInventoryNotifier inventoryNotifier, IStorageService storageService)
         {
             _context = context;
             _currentTenant = currentTenant;
             _inventoryNotifier = inventoryNotifier;
+            _storageService = storageService;
         }
 
         private Guid GetRequiredTenantId()
@@ -548,7 +550,7 @@ namespace Tablo.Application.Services
                 .OrderByDescending(o => o.CreatedUtc)
                 .ToListAsync(cancellationToken);
 
-            return orders.Select(MapToResponse);
+            return orders.Select(o => MapToResponse(o));
         }
 
         public async Task<OrderResponse> GetOrderByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -572,6 +574,7 @@ namespace Tablo.Application.Services
             
             var order = await _context.Orders
                 .Include(o => o.Items)
+                .Include(o => o.Restaurant)
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
 
@@ -590,7 +593,20 @@ namespace Tablo.Application.Services
                 throw new DomainException($"Order cannot be treated as paid. Current status: {order.Status}");
             }
 
-            return MapToResponse(order);
+            string? logoUrl = null;
+            if (!string.IsNullOrEmpty(order.Restaurant?.Logo))
+            {
+                if (order.Restaurant.Logo.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || order.Restaurant.Logo.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || order.Restaurant.Logo.StartsWith("/"))
+                {
+                    logoUrl = order.Restaurant.Logo;
+                }
+                else
+                {
+                    logoUrl = await _storageService.GetPresignedUrlAsync(order.Restaurant.Logo, TimeSpan.FromHours(1));
+                }
+            }
+
+            return MapToResponse(order, logoUrl);
         }
         public async Task<OrderResponse> ProcessBillByPublicTokenAsync(string publicOrderToken, CancellationToken cancellationToken = default)
         {
@@ -637,10 +653,24 @@ namespace Tablo.Application.Services
             var updatedOrder = await _context.Orders
                 .AsNoTracking()
                 .Include(o => o.Items)
+                .Include(o => o.Restaurant)
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(o => o.Id == order.Id, cancellationToken);
 
-            return MapToResponse(updatedOrder!);
+            string? logoUrl = null;
+            if (!string.IsNullOrEmpty(updatedOrder?.Restaurant?.Logo))
+            {
+                if (updatedOrder.Restaurant.Logo.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || updatedOrder.Restaurant.Logo.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || updatedOrder.Restaurant.Logo.StartsWith("/"))
+                {
+                    logoUrl = updatedOrder.Restaurant.Logo;
+                }
+                else
+                {
+                    logoUrl = await _storageService.GetPresignedUrlAsync(updatedOrder.Restaurant.Logo, TimeSpan.FromHours(1));
+                }
+            }
+
+            return MapToResponse(updatedOrder!, logoUrl);
         }
 
         public async Task<OrderResponse> CancelOrderAsync(Guid id, CancellationToken cancellationToken = default)
@@ -661,7 +691,7 @@ namespace Tablo.Application.Services
             return MapToResponse(order);
         }
 
-        private OrderResponse MapToResponse(Order order)
+        private OrderResponse MapToResponse(Order order, string? restaurantLogoUrl = null)
         {
             return new OrderResponse(
                 order.Id,
@@ -683,7 +713,11 @@ namespace Tablo.Application.Services
                 order.CustomerName,
                 order.CustomerPhone,
                 order.BillProcessed,
-                order.BillProcessedAtUtc
+                order.BillProcessedAtUtc,
+                order.Restaurant?.Name,
+                order.Restaurant?.Address,
+                order.Restaurant?.Phone,
+                restaurantLogoUrl
             );
         }
     }
