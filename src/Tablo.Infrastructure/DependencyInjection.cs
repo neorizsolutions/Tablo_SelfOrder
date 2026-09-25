@@ -65,6 +65,11 @@ namespace Tablo.Infrastructure
             // Register Background Services
             services.AddHostedService<ReservationCleanupService>();
 
+            // Add Memory Cache for S3 Presigned URLs and other caching needs
+            services.AddMemoryCache();
+            
+            services.AddScoped<Tablo.Application.PlatformAdmin.IExceptionLogService, Tablo.Infrastructure.Services.Logging.AwsCloudWatchExceptionLogService>();
+
             return services;
         }
     }

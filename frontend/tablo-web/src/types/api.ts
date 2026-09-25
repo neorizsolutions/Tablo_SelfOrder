@@ -4,3 +4,11 @@ export interface ApiResponse<T = unknown> {
   message?: string;
   errors?: Record<string, string[]>;
 }
+
+export interface PagedResponse<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}

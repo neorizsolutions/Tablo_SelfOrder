@@ -47,3 +47,13 @@ uploads/
 src/Tablo.Api/uploads/
 scratch/
 dummy_image.jpg
+
+# --- Deployment config (contains secrets) ---
+containers.json
+scratch_ls.json
+
+# --- Secrets and Archives ---
+*.pem
+*.key
+*.zip
+

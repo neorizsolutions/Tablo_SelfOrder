@@ -13,15 +13,18 @@ export const PlatformAuditLogsPage: React.FC = () => {
   const [totalPages, setTotalPages] = useState(1);
   const pageSize = 20;
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const correlationId = urlParams.get('correlationId') || undefined;
+
   useEffect(() => {
     loadLogs();
-  }, [page]);
+  }, [page, correlationId]);
 
   const loadLogs = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchAuditLogs(page, pageSize);
+      const res = await fetchAuditLogs(page, pageSize, undefined, undefined, undefined, undefined, correlationId);
       if (res.succeeded && res.data) {
         setLogs(res.data.items);
         setTotalPages(res.data.totalPages);
@@ -122,6 +125,17 @@ export const PlatformAuditLogsPage: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 text-gray-600 max-w-xs truncate">
                           {log.details || log.reason || <span className="text-gray-300">—</span>}
+                          {log.correlationId && (
+                            <div className="mt-1">
+                              <a 
+                                href={`/platform/exception-logs?correlationId=${log.correlationId}`}
+                                className="text-xs font-mono text-indigo-500 hover:text-indigo-700 flex items-center"
+                                title="View related exceptions"
+                              >
+                                {log.correlationId}
+                              </a>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}

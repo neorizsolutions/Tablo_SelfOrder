@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
+using Tablo.Application.Common.Models;
 using Tablo.Application.Orders;
 
 using Tablo.Api.Filters;
@@ -35,10 +36,10 @@ namespace Tablo.Api.Controllers.v1
 
         [HttpGet]
         [RequirePermission("order.view")]
-        public async Task<ActionResult<ApiResponse<IEnumerable<OrderResponse>>>> GetOrders()
+        public async Task<ActionResult<ApiResponse<PagedResponse<OrderResponse>>>> GetOrders([FromQuery] PagedRequest request)
         {
-            var response = await _orderService.GetOrdersAsync();
-            return Ok(ApiResponse<IEnumerable<OrderResponse>>.Success(response, "Orders retrieved successfully."));
+            var response = await _orderService.GetOrdersAsync(request);
+            return Ok(ApiResponse<PagedResponse<OrderResponse>>.Success(response, "Orders retrieved successfully."));
         }
 
         [HttpGet("{id:guid}")]

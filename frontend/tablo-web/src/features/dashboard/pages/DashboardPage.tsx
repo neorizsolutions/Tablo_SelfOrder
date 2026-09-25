@@ -40,6 +40,8 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (user?.role === 'PlatformAdmin') return;
+
     const loadStats = async () => {
       try {
         const todayObj = new Date();
@@ -52,8 +54,11 @@ export const DashboardPage: React.FC = () => {
         ]);
 
         if (repToday.succeeded && repToday.data) setTodayReports(repToday.data);
-        if (menuRes.succeeded && menuRes.data) setItems(menuRes.data);
-        if (ordersRes.succeeded && ordersRes.data) setOrders(ordersRes.data);
+        if (menuRes.succeeded && menuRes.data) setItems(Array.isArray(menuRes.data) ? menuRes.data : []);
+        if (ordersRes.succeeded && ordersRes.data) {
+          const ordersData = ordersRes.data as any;
+          setOrders(Array.isArray(ordersData.items) ? ordersData.items : Array.isArray(ordersData) ? ordersData : []);
+        }
       } catch (err) { console.error(err);
         // Failed to load dashboard statistics
       } finally {
@@ -68,19 +73,19 @@ export const DashboardPage: React.FC = () => {
   const itemsSoldToday = todayReports?.popularItems.reduce((acc, i) => acc + i.quantity, 0) ?? 0;
   
   const inventoryAlerts = useMemo(() => {
-    return items
+    return (items || [])
       .filter(i => i.stockTrackingEnabled && i.stockQuantity !== null && i.stockQuantity <= (i.lowStockThreshold ?? 0))
       .sort((a, b) => (a.stockQuantity ?? 0) - (b.stockQuantity ?? 0));
   }, [items]);
 
   const recentOrders = useMemo(() => {
-    return [...orders]
+    return [...(orders || [])]
       .sort((a, b) => new Date(b.createdAtUtc).getTime() - new Date(a.createdAtUtc).getTime())
       .slice(0, 6);
   }, [orders]);
 
   // Specific Out of Stock metric
-  const outOfStockItems = items.filter(i => i.stockTrackingEnabled && (i.stockQuantity ?? 0) <= 0).length;
+  const outOfStockItems = (items || []).filter(i => i.stockTrackingEnabled && (i.stockQuantity ?? 0) <= 0).length;
   // Specific Low Stock metric (low but not out of stock)
   const lowStockButNotOut = inventoryAlerts.length - outOfStockItems;
 

@@ -1,4 +1,5 @@
 using System;
+using AWS.Logger.SeriLog;
 using Microsoft.EntityFrameworkCore;
 using System.Text;
 using Asp.Versioning;
@@ -60,10 +61,28 @@ namespace Tablo.Api
                 var builder = WebApplication.CreateBuilder(args);
 
                 // Use Serilog
-                builder.Host.UseSerilog((context, services, configuration) => configuration
-                    .ReadFrom.Configuration(context.Configuration)
-                    .ReadFrom.Services(services)
-                    .Enrich.FromLogContext());
+                builder.Host.UseSerilog((context, services, loggerConfiguration) =>
+                {
+                    loggerConfiguration
+                        .ReadFrom.Configuration(context.Configuration)
+                        .ReadFrom.Services(services)
+                        .Enrich.FromLogContext();
+
+                    var writerAccessKey = context.Configuration["AWS_LOG_WRITER_ACCESS_KEY_ID"];
+                    var writerSecretKey = context.Configuration["AWS_LOG_WRITER_SECRET_ACCESS_KEY"];
+                    var region = context.Configuration["AWS__Region"] ?? "ap-south-1";
+
+                    if (!string.IsNullOrEmpty(writerAccessKey) && !string.IsNullOrEmpty(writerSecretKey))
+                    {
+                        var awsConfig = new AWS.Logger.AWSLoggerConfig("/tablo/production/api")
+                        {
+                            Region = region,
+                            Credentials = new Amazon.Runtime.BasicAWSCredentials(writerAccessKey, writerSecretKey)
+                        };
+
+                        loggerConfiguration.WriteTo.AWSSeriLog(awsConfig, textFormatter: new Serilog.Formatting.Json.JsonFormatter(renderMessage: true));
+                    }
+                });
 
                 // Add layers dependency injection
                 builder.Services.AddApplicationServices();

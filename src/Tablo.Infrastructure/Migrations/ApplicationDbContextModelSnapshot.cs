@@ -57,6 +57,10 @@ namespace Tablo.Infrastructure.Migrations
                     b.Property<Guid>("ActorUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -792,9 +796,9 @@ namespace Tablo.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MenuItemId");
-
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("MenuItemId", "ExpiresAtUtc");
 
                     b.ToTable("StockReservations");
                 });

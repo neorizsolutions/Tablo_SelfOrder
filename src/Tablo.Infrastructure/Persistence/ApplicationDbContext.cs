@@ -79,6 +79,7 @@ namespace Tablo.Infrastructure.Persistence
                 entity.HasIndex(e => e.RestaurantId);
                 entity.HasIndex(e => e.ActorUserId);
                 entity.HasIndex(e => e.Action);
+                entity.Property(e => e.CorrelationId).HasMaxLength(100);
             });
 
             // Apply global query filters for tenant isolation using context instance references.

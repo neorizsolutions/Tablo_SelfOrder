@@ -12,6 +12,7 @@ namespace Tablo.Application.PlatformAdmin
         public int? Action { get; set; }
         public DateTime? StartDate { get; set; }
         public DateTime? EndDate { get; set; }
+        public string? CorrelationId { get; set; }
     }
 
     public class AuditLogResponse
@@ -26,5 +27,6 @@ namespace Tablo.Application.PlatformAdmin
         public DateTime TimestampUtc { get; set; }
         public string? Reason { get; set; }
         public string? Details { get; set; }
+        public string? CorrelationId { get; set; }
     }
 }

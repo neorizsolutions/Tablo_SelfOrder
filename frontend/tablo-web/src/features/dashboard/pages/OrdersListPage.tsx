@@ -20,6 +20,10 @@ export const OrdersListPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [viewingOrder, setViewingOrder] = useState<OrderResponse | PlatformOrderResponse | null>(null);
 
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const pageSize = 20;
+
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleString('en-GB', {
       day: '2-digit',
@@ -31,24 +35,45 @@ export const OrdersListPage: React.FC = () => {
     }).replace(',', ',');
   };
 
-  const loadOrders = async () => {
+  const loadOrders = async (currentPage: number = page) => {
     setLoading(true);
     setError(null);
     try {
-      let res;
       if (user?.role === 'PlatformAdmin') {
-        res = await adminApi.getPlatformOrders();
+        const res = await adminApi.getPlatformOrders();
+        if (res.succeeded && res.data) {
+          const responseData = res.data as any;
+          const itemsArray = Array.isArray(responseData)
+            ? responseData
+            : Array.isArray(responseData.items)
+              ? responseData.items
+              : Array.isArray(responseData.Items)
+                ? responseData.Items
+                : [];
+          setOrders(itemsArray);
+          setTotalPages(1);
+        } else {
+          setError(res.message ?? 'Failed to retrieve orders.');
+        }
       } else {
-        res = await adminApi.getOrders();
-      }
-      
-      if (res.succeeded && res.data) {
-        setOrders(res.data);
-      } else {
-        setError(res.message ?? 'Failed to retrieve orders.');
+        const res = await adminApi.getOrders(currentPage, pageSize);
+        if (res.succeeded && res.data) {
+          const responseData = res.data as any;
+          const itemsArray = Array.isArray(responseData.items)
+            ? responseData.items
+            : Array.isArray(responseData.Items)
+              ? responseData.Items
+              : Array.isArray(responseData)
+                ? responseData
+                : [];
+          setOrders(itemsArray);
+          setTotalPages(responseData.totalPages ?? responseData.TotalPages ?? 1);
+          setPage(currentPage);
+        } else {
+          setError(res.message ?? 'Failed to retrieve orders.');
+        }
       }
     } catch (err) { console.error(err);
-
       setError('An error occurred while loading orders.');
     } finally {
       setLoading(false);
@@ -56,10 +81,10 @@ export const OrdersListPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadOrders();
+    loadOrders(1);
   }, []);
 
-  const filteredOrders = orders.filter(order => {
+  const filteredOrders = (orders || []).filter(order => {
     const matchesStatus = filterStatus === 'ALL' || order.status === filterStatus;
     const matchesSearch =
       order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -130,7 +155,7 @@ export const OrdersListPage: React.FC = () => {
             </div>
             {/* Refresh */}
             <button
-              onClick={loadOrders}
+              onClick={() => loadOrders(page)}
               disabled={loading}
               className="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200 text-gray-500 hover:text-gray-900 cursor-pointer disabled:opacity-50"
             >
@@ -238,6 +263,29 @@ export const OrdersListPage: React.FC = () => {
                 </Card>
               </div>
             ))}
+          </div>
+        )}
+        
+        {/* Pagination Controls */}
+        {!loading && totalPages > 1 && user?.role !== 'PlatformAdmin' && (
+          <div className="flex justify-between items-center bg-gray-50 p-4 border border-gray-200 rounded-2xl">
+            <button
+              onClick={() => loadOrders(page - 1)}
+              disabled={page === 1}
+              className="px-4 py-2 bg-white text-gray-700 text-sm font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <span className="text-sm text-gray-500 font-medium">
+              Page {page} of {totalPages}
+            </span>
+            <button
+              onClick={() => loadOrders(page + 1)}
+              disabled={page === totalPages}
+              className="px-4 py-2 bg-white text-gray-700 text-sm font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
           </div>
         )}
       </div>
