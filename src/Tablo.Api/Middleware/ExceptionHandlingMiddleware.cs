@@ -37,6 +37,17 @@ namespace Tablo.Api.Middleware
             }
         }
 
+        private Tablo.Application.PlatformAdmin.ExceptionDetail BuildExceptionDetail(Exception ex)
+        {
+            return new Tablo.Application.PlatformAdmin.ExceptionDetail
+            {
+                ExceptionType = ex.GetType().Name,
+                Message = ex.Message,
+                StackTrace = ex.StackTrace ?? string.Empty,
+                InnerException = ex.InnerException != null ? BuildExceptionDetail(ex.InnerException) : null
+            };
+        }
+
         private Task HandleExceptionAsync(HttpContext context, Exception exception, Tablo.Application.Common.Interfaces.ICurrentUser currentUser, Tablo.Application.Common.Interfaces.ICurrentTenant currentTenant)
         {
             var code = HttpStatusCode.InternalServerError;
@@ -125,7 +136,12 @@ namespace Tablo.Api.Middleware
 
                     default:
                         code = HttpStatusCode.InternalServerError;
+                        var exceptionDetail = BuildExceptionDetail(exception);
+                        
                         using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        using (Serilog.Context.LogContext.PushProperty("ExceptionDetail", exceptionDetail, destructureObjects: true))
+                        using (Serilog.Context.LogContext.PushProperty("Environment", _env.EnvironmentName))
+                        using (Serilog.Context.LogContext.PushProperty("TraceId", context.TraceIdentifier))
                         {
                             _logger.LogError(exception, "An unhandled exception occurred processing request {HttpMethod} {RequestPath}: {Message}", httpMethod, requestPath, exception.Message);
                         }
