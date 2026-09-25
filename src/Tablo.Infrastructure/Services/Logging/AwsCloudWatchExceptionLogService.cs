@@ -45,7 +45,7 @@ namespace Tablo.Infrastructure.Services.Logging
                 // Use CloudWatch Logs Insights query for robust filtering and pagination
                 var logGroupName = "/tablo/production/api";
 
-                var queryString = "fields @timestamp, @message, Level, CorrelationId, HttpMethod, RequestPath, StatusCode, UserId, Role, RestaurantId, ExceptionType | sort @timestamp desc";
+                var queryString = "fields @timestamp, @message, Level, CorrelationId, HttpMethod, RequestPath, StatusCode, UserId, Role, RestaurantId, ExceptionType | filter (Level = 'Error' or Level = 'Fatal') | sort @timestamp desc";
                 
                 if (!string.IsNullOrEmpty(query.CorrelationId))
                 {
@@ -137,6 +137,39 @@ namespace Tablo.Infrastructure.Services.Logging
                         else
                         {
                             response.Message = rawMessage;
+                        }
+
+                        var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                        
+                        if (jsonDoc.RootElement.TryGetProperty("Properties", out var propsElement))
+                        {
+                            if (propsElement.TryGetProperty("ExceptionDetail", out var exDetailElement))
+                            {
+                                response.ExceptionDetail = JsonSerializer.Deserialize<ExceptionDetail>(exDetailElement.GetRawText(), jsonOptions);
+                            }
+                            if (propsElement.TryGetProperty("TraceId", out var traceIdElement))
+                            {
+                                response.TraceId = traceIdElement.GetString();
+                            }
+                            if (propsElement.TryGetProperty("Environment", out var envElement))
+                            {
+                                response.Environment = envElement.GetString();
+                            }
+                        }
+                        else 
+                        {
+                           if (jsonDoc.RootElement.TryGetProperty("ExceptionDetail", out var exDetailElement2))
+                           {
+                               response.ExceptionDetail = JsonSerializer.Deserialize<ExceptionDetail>(exDetailElement2.GetRawText(), jsonOptions);
+                           }
+                           if (jsonDoc.RootElement.TryGetProperty("TraceId", out var traceIdElement2))
+                           {
+                               response.TraceId = traceIdElement2.GetString();
+                           }
+                           if (jsonDoc.RootElement.TryGetProperty("Environment", out var envElement2))
+                           {
+                               response.Environment = envElement2.GetString();
+                           }
                         }
                     }
                     catch

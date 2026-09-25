@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
-import { AlertTriangle, ServerCrash, Search } from 'lucide-react';
-import { fetchExceptionLogs, type ExceptionLogResponse } from '../../../services/api';
+import { AlertTriangle, ServerCrash, Search, X } from 'lucide-react';
+import { fetchExceptionLogs, type ExceptionLogResponse, type ExceptionDetail } from '../../../services/api';
 
 export const PlatformExceptionLogsPage: React.FC = () => {
   const [logs, setLogs] = useState<ExceptionLogResponse[]>([]);
@@ -17,6 +17,8 @@ export const PlatformExceptionLogsPage: React.FC = () => {
   const initialCorrelationId = urlParams.get('correlationId') || '';
   const [correlationId, setCorrelationId] = useState(initialCorrelationId);
   const [searchInput, setSearchInput] = useState(initialCorrelationId);
+
+  const [selectedLog, setSelectedLog] = useState<ExceptionLogResponse | null>(null);
 
   useEffect(() => {
     loadLogs();
@@ -47,6 +49,23 @@ export const PlatformExceptionLogsPage: React.FC = () => {
     setPage(1);
     setCorrelationId(searchInput);
   };
+
+  const renderExceptionDetail = (detail: ExceptionDetail, level: number = 0) => (
+    <div className={`mt-4 ${level > 0 ? 'pl-4 border-l-2 border-rose-200' : ''}`} key={level}>
+      <h4 className="font-bold text-gray-800 text-sm mb-1">{level === 0 ? 'INNER EXCEPTION' : 'NESTED INNER EXCEPTION'}</h4>
+      <div className="bg-gray-50 rounded-md p-3 border border-gray-200">
+        <div className="mb-2"><span className="font-semibold text-xs text-gray-500 uppercase">Exception Type:</span> <span className="text-rose-700 font-mono text-xs">{detail.exceptionType}</span></div>
+        <div className="mb-2"><span className="font-semibold text-xs text-gray-500 uppercase">Message:</span> <div className="text-gray-800 text-sm mt-1 whitespace-pre-wrap">{detail.message}</div></div>
+        <div>
+          <span className="font-semibold text-xs text-gray-500 uppercase">Stack Trace:</span>
+          <pre className="mt-1 p-2 bg-gray-900 text-gray-100 rounded overflow-x-auto text-xs whitespace-pre-wrap">
+            {detail.stackTrace || 'No stack trace available.'}
+          </pre>
+        </div>
+      </div>
+      {detail.innerException && renderExceptionDetail(detail.innerException, level + 1)}
+    </div>
+  );
 
   return (
     <AppShell>
@@ -106,6 +125,7 @@ export const PlatformExceptionLogsPage: React.FC = () => {
                       <th className="px-6 py-4">Correlation / Request</th>
                       <th className="px-6 py-4">Exception Type</th>
                       <th className="px-6 py-4">Message</th>
+                      <th className="px-6 py-4">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
@@ -122,11 +142,16 @@ export const PlatformExceptionLogsPage: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className="font-semibold text-rose-700 bg-rose-50 px-2 py-1 rounded border border-rose-100 text-xs">
-                            {log.exceptionType || 'Unknown'}
+                            {log.exceptionType || log.exceptionDetail?.exceptionType || 'Unknown'}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-gray-600 text-xs">
-                          {log.message}
+                        <td className="px-6 py-4 text-gray-600 text-xs truncate max-w-xs">
+                          {log.exceptionDetail?.message || log.message}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                           <button onClick={() => setSelectedLog(log)} className="text-indigo-600 hover:text-indigo-900 text-xs font-semibold underline">
+                             View Details
+                           </button>
                         </td>
                       </tr>
                     ))}
@@ -159,6 +184,61 @@ export const PlatformExceptionLogsPage: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      {selectedLog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col my-auto">
+            <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 rounded-t-xl sticky top-0 z-10">
+              <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                <ServerCrash className="w-5 h-5 text-rose-500" />
+                Exception Details
+              </h2>
+              <button onClick={() => setSelectedLog(null)} className="text-gray-400 hover:text-gray-700 bg-white rounded-full p-1 border shadow-sm">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto">
+              <div className="grid grid-cols-2 gap-4 mb-6 bg-gray-50 p-4 rounded-lg border border-gray-200 text-sm">
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Timestamp:</span> <span className="font-mono ml-2">{new Date(selectedLog.timestampUtc).toLocaleString()}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Correlation ID:</span> <span className="font-mono text-indigo-600 ml-2">{selectedLog.correlationId || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Exception Type:</span> <span className="font-mono text-rose-600 ml-2">{selectedLog.exceptionType || selectedLog.exceptionDetail?.exceptionType || 'Unknown'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Status Code:</span> <span className="font-mono ml-2">{selectedLog.statusCode || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">HTTP Method:</span> <span className="font-mono ml-2">{selectedLog.httpMethod || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Request Path:</span> <span className="font-mono ml-2">{selectedLog.requestPath || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">User ID:</span> <span className="font-mono ml-2">{selectedLog.userId || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Role:</span> <span className="font-mono ml-2">{selectedLog.role || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Tenant ID:</span> <span className="font-mono ml-2">{selectedLog.restaurantId || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Trace ID:</span> <span className="font-mono ml-2">{selectedLog.traceId || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Environment:</span> <span className="font-mono ml-2">{selectedLog.environment || '-'}</span></div>
+              </div>
+
+              <div className="mb-6">
+                <h3 className="text-sm font-bold text-gray-800 uppercase mb-2 border-b pb-1">Message</h3>
+                <div className="text-gray-800 bg-rose-50 border border-rose-100 p-3 rounded-md whitespace-pre-wrap text-sm">
+                  {selectedLog.exceptionDetail?.message || selectedLog.message}
+                </div>
+              </div>
+
+              {selectedLog.exceptionDetail?.stackTrace && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-bold text-gray-800 uppercase mb-2 border-b pb-1">Stack Trace</h3>
+                  <pre className="p-4 bg-gray-900 text-gray-100 rounded-md overflow-x-auto text-xs whitespace-pre-wrap leading-relaxed shadow-inner">
+                    {selectedLog.exceptionDetail.stackTrace}
+                  </pre>
+                </div>
+              )}
+
+              {selectedLog.exceptionDetail?.innerException && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-bold text-gray-800 uppercase mb-2 border-b pb-1">Inner Exceptions</h3>
+                  {renderExceptionDetail(selectedLog.exceptionDetail.innerException)}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 };
