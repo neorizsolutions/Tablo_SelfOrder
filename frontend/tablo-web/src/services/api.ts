@@ -395,6 +395,13 @@ export async function fetchAuditLogs(
   return apiClient<PagedResponse<AuditLogResponse>>(`/platformadmin/audit-logs?${params.toString()}`);
 }
 
+export interface ExceptionDetail {
+  exceptionType: string;
+  message: string;
+  stackTrace: string;
+  innerException?: ExceptionDetail;
+}
+
 export interface ExceptionLogResponse {
   timestampUtc: string;
   level: string;
@@ -407,6 +414,9 @@ export interface ExceptionLogResponse {
   restaurantId?: string;
   exceptionType?: string;
   message: string;
+  traceId?: string;
+  environment?: string;
+  exceptionDetail?: ExceptionDetail;
 }
 
 export async function fetchExceptionLogs(
