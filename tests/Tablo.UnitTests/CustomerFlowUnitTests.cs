@@ -601,6 +601,153 @@ namespace Tablo.UnitTests
             updateResult.Image.Should().BeNull();
         }
 
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldThrowException_WhenDuplicateModifierIdProvided()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Pizza Place", QrToken = "pizza_qr_dup" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+            
+            var modifier = new MenuItemModifier { Name = "Extra Cheese", Price = 2.50m, IsActive = true, MenuItemId = item.Id, RestaurantId = restaurant.Id };
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.MenuItemModifiers.AddAsync(modifier);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "pizza_qr_dup",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 1, new[] { modifier.Id, modifier.Id }) } // DUPLICATE
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage($"One or more selected customizations for item '{item.Name}' are invalid or inactive.");
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldThrowException_WhenInvalidModifierIdProvided()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Pizza Place", QrToken = "pizza_qr_inv" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+            
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "pizza_qr_inv",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 1, new[] { Guid.NewGuid() }) } // INVALID
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage($"One or more selected customizations for item '{item.Name}' are invalid or inactive.");
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldThrowException_WhenModifierIsInactive()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Pizza Place", QrToken = "pizza_qr_inact" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
+            var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+            
+            var modifier = new MenuItemModifier { Name = "Extra Cheese", Price = 2.50m, IsActive = false, MenuItemId = item.Id, RestaurantId = restaurant.Id }; // INACTIVE
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.MenuItemModifiers.AddAsync(modifier);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "pizza_qr_inact",
+                Items: new[] { new CreateOrderItemRequest(item.Id, 1, new[] { modifier.Id }) }
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage($"One or more selected customizations for item '{item.Name}' are invalid or inactive.");
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldThrowException_WhenModifierBelongsToAnotherItem()
+        {
+            // Arrange
+            var restaurant = new Restaurant { Name = "Pizza Place", QrToken = "pizza_qr_cross" };
+            var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
+            var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
+            
+            var item1 = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+            var item2 = new MenuItem { Name = "Pepperoni", Price = 14.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
+            
+            var modifierForItem2 = new MenuItemModifier { Name = "Extra Pepperoni", Price = 2.50m, IsActive = true, MenuItemId = item2.Id, RestaurantId = restaurant.Id }; 
+
+            await _dbContext.Restaurants.AddAsync(restaurant);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddRangeAsync(item1, item2);
+            await _dbContext.MenuItemModifiers.AddAsync(modifierForItem2);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "pizza_qr_cross",
+                Items: new[] { new CreateOrderItemRequest(item1.Id, 1, new[] { modifierForItem2.Id }) } // Apply Item 2's modifier to Item 1
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage($"One or more selected customizations for item '{item1.Name}' are invalid or inactive.");
+        }
+
+        [Fact]
+        public async Task CreatePublicOrderAsync_ShouldThrowException_WhenModifierBelongsToAnotherTenant()
+        {
+            // Arrange
+            var tenantA = new Restaurant { Name = "Restaurant A", QrToken = "qr_a_mod" };
+            var settingsA = new RestaurantSettings { RestaurantId = tenantA.Id, OrderingEnabled = true };
+            var catA = new MenuCategory { Name = "Menu A", IsActive = true, RestaurantId = tenantA.Id };
+            var itemA = new MenuItem { Name = "Item A", Price = 5m, IsActive = true, IsAvailable = true, MenuCategoryId = catA.Id, RestaurantId = tenantA.Id };
+            
+            var tenantB = new Restaurant { Name = "Restaurant B", QrToken = "qr_b_mod" };
+            var catB = new MenuCategory { Name = "Menu B", IsActive = true, RestaurantId = tenantB.Id };
+            var itemB = new MenuItem { Name = "Item B", Price = 10m, IsActive = true, IsAvailable = true, MenuCategoryId = catB.Id, RestaurantId = tenantB.Id };
+            var modifierB = new MenuItemModifier { Name = "Mod B", Price = 1m, IsActive = true, MenuItemId = itemB.Id, RestaurantId = tenantB.Id }; 
+
+            await _dbContext.Restaurants.AddRangeAsync(tenantA, tenantB);
+            await _dbContext.RestaurantSettings.AddAsync(settingsA);
+            await _dbContext.MenuCategories.AddRangeAsync(catA, catB);
+            await _dbContext.MenuItems.AddRangeAsync(itemA, itemB);
+            await _dbContext.MenuItemModifiers.AddAsync(modifierB);
+            await _dbContext.SaveChangesAsync();
+
+            var request = new CreatePublicOrderRequest(
+                QrToken: "qr_a_mod",
+                Items: new[] { new CreateOrderItemRequest(itemA.Id, 1, new[] { modifierB.Id }) } // Apply Tenant B's modifier
+            );
+
+            // Act & Assert
+            Func<Task> action = () => _orderService.CreatePublicOrderAsync(request);
+            await action.Should().ThrowAsync<DomainException>()
+                .WithMessage($"One or more selected customizations for item '{itemA.Name}' are invalid or inactive.");
+        }
+
         private class FakeLengthStream : System.IO.MemoryStream
         {
             private readonly long _length;
