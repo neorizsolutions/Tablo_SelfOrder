@@ -1,0 +1,16 @@
+{
+  "api": {
+    "image": ":<SET_CONTAINER_SERVICE_NAME>.<SET_DEPLOYMENT_TAG>",
+    "environment": {
+      "ASPNETCORE_ENVIRONMENT": "Production",
+      "ASPNETCORE_URLS": "http://+:80",
+      "Storage__Provider": "S3",
+      "AWS__Region": "<SET_AWS_REGION>",
+      "ConnectionStrings__DefaultConnection": "<SET_DB_CONNECTION_STRING>",
+      "JwtSettings__Secret": "<SET_JWT_SECRET>"
+    },
+    "ports": {
+      "80": "HTTP"
+    }
+  }
+}

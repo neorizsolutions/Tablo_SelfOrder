@@ -40,10 +40,21 @@ namespace Tablo.Application.Services
             var endUtc   = DateTime.SpecifyKind(endDate.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
 
             var orders = await _context.Orders
-                .Include(o => o.Items)
-                .ThenInclude(i => i.MenuItem)
-                .ThenInclude(m => m.Category)
                 .Where(o => o.RestaurantId == tenantId && o.CreatedUtc >= startUtc && o.CreatedUtc <= endUtc && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
+                .Select(o => new 
+                {
+                    o.Status,
+                    o.PaymentStatus,
+                    o.Total,
+                    o.CreatedUtc,
+                    Items = o.Items.Select(i => new 
+                    {
+                        i.Quantity,
+                        i.ItemName,
+                        i.LineTotal,
+                        CategoryName = i.MenuItem != null && i.MenuItem.Category != null ? i.MenuItem.Category.Name : null
+                    }).ToList()
+                })
                 .ToListAsync(cancellationToken);
 
             var totalOrders = orders.Count;
@@ -73,8 +84,8 @@ namespace Tablo.Application.Services
 
             // Category Sales
             var categorySales = allValidItems
-                .Where(i => i.MenuItem != null && i.MenuItem.Category != null)
-                .GroupBy(i => i.MenuItem.Category.Name)
+                .Where(i => i.CategoryName != null)
+                .GroupBy(i => i.CategoryName!)
                 .Select(g => new CategorySalesDto(
                     CategoryName: g.Key,
                     QuantitySold: g.Sum(x => x.Quantity),
@@ -104,18 +115,15 @@ namespace Tablo.Application.Services
                 .ToList();
 
             // Payment Summary
-            var payments = await _context.Payments
+            var paymentSummary = await _context.Payments
                 .Where(p => p.RestaurantId == tenantId && p.CreatedUtc >= startUtc && p.CreatedUtc <= endUtc && p.Status == PaymentStatus.Paid)
-                .ToListAsync(cancellationToken);
-
-            var paymentSummary = payments
-                .GroupBy(p => !string.IsNullOrWhiteSpace(p.Gateway) ? p.Gateway : "Razorpay")
+                .GroupBy(p => string.IsNullOrWhiteSpace(p.Gateway) ? "Razorpay" : p.Gateway)
                 .Select(g => new PaymentSummaryDto(
-                    Gateway: g.Key,
-                    TotalAmount: g.Sum(x => x.Amount),
-                    Count: g.Count()
+                    g.Key,
+                    g.Sum(x => x.Amount),
+                    g.Count()
                 ))
-                .ToList();
+                .ToListAsync(cancellationToken);
 
             // Daily Sales
             var dailySales = validOrders
@@ -179,9 +187,19 @@ namespace Tablo.Application.Services
             var endUtc   = DateTime.SpecifyKind(endDate.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
 
             var orders = await _context.Orders
-                .Include(o => o.Items)
                 .Where(o => o.RestaurantId == tenantId && o.CreatedUtc >= startUtc && o.CreatedUtc <= endUtc && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
                 .OrderBy(o => o.CreatedUtc)
+                .Select(o => new
+                {
+                    o.CreatedUtc,
+                    o.OrderNumber,
+                    o.Subtotal,
+                    o.Tax,
+                    o.Total,
+                    o.PaymentStatus,
+                    o.Status,
+                    Items = o.Items.Select(i => new { i.Quantity, i.ItemName }).ToList()
+                })
                 .ToListAsync(cancellationToken);
 
             using var workbook = new XLWorkbook();

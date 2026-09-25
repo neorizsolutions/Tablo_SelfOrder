@@ -7,6 +7,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Caching.Memory;
 using Tablo.Application.Common.Interfaces;
 
 namespace Tablo.Infrastructure.Services.Storage
@@ -16,10 +17,12 @@ namespace Tablo.Infrastructure.Services.Storage
         private readonly IAmazonS3 _s3Client;
         private readonly string _bucketName;
         private readonly ILogger<S3StorageService> _logger;
+        private readonly IMemoryCache _cache;
 
-        public S3StorageService(IConfiguration configuration, ILogger<S3StorageService> logger)
+        public S3StorageService(IConfiguration configuration, ILogger<S3StorageService> logger, IMemoryCache cache)
         {
             _logger = logger;
+            _cache = cache;
             _bucketName = configuration["S3:BucketName"]
                           ?? configuration["S3__BucketName"]
                           ?? string.Empty;
@@ -159,6 +162,12 @@ namespace Tablo.Infrastructure.Services.Storage
                 return Task.FromResult(objectKey);
             }
 
+            string cacheKey = $"tablo:s3-presigned-url:{objectKey}";
+            if (_cache.TryGetValue(cacheKey, out string? cachedUrl) && !string.IsNullOrEmpty(cachedUrl))
+            {
+                return Task.FromResult(cachedUrl);
+            }
+
             try
             {
                 var request = new GetPreSignedUrlRequest
@@ -169,6 +178,10 @@ namespace Tablo.Infrastructure.Services.Storage
                 };
 
                 var url = _s3Client.GetPreSignedURL(request);
+                
+                // Cache for 55 minutes so it expires safely before the actual S3 signature (60 mins).
+                _cache.Set(cacheKey, url, TimeSpan.FromMinutes(55));
+                
                 return Task.FromResult(url);
             }
             catch (Exception ex)
