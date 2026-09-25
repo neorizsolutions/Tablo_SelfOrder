@@ -601,6 +601,7 @@ namespace Tablo.Application.Services
         {
             // 1. Try to resolve as a Restaurant Common QR
             var restaurant = await _context.Restaurants
+                .AsNoTracking()
                 .Include(r => r.Settings)
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(r => r.QrToken == qrToken, cancellationToken);
@@ -634,6 +635,7 @@ namespace Tablo.Application.Services
             {
                 // 2. Try to resolve as a Table QR
                 var table = await _context.RestaurantTables
+                    .AsNoTracking()
                     .Include(t => t.Restaurant)
                     .ThenInclude(r => r.Settings)
                     .IgnoreQueryFilters()
@@ -673,6 +675,7 @@ namespace Tablo.Application.Services
             }
 
             var categories = await _context.MenuCategories
+                .AsNoTracking()
                 .Include(c => c.Items)
                     .ThenInclude(i => i.Modifiers)
                 .IgnoreQueryFilters()
@@ -687,6 +690,7 @@ namespace Tablo.Application.Services
                 .ToList();
 
             var activeReservationsByItem = await _context.StockReservations
+                .AsNoTracking()
                 .Where(r => activeItemsIds.Contains(r.MenuItemId) && r.ExpiresAtUtc > DateTime.UtcNow)
                 .GroupBy(r => r.MenuItemId)
                 .Select(g => new { MenuItemId = g.Key, TotalReserved = g.Sum(r => r.Quantity) })

@@ -13,5 +13,6 @@ namespace Tablo.Domain.Entities
         public DateTime TimestampUtc { get; set; }
         public string? Reason { get; set; }
         public string? Details { get; set; }
+        public string? CorrelationId { get; set; }
     }
 }

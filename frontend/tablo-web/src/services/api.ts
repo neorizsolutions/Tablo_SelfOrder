@@ -370,6 +370,7 @@ export interface AuditLogResponse {
   timestampUtc: string;
   reason?: string;
   details?: string;
+  correlationId?: string;
 }
 
 export async function fetchAuditLogs(
@@ -378,7 +379,9 @@ export async function fetchAuditLogs(
   restaurantId?: string,
   action?: number,
   startDate?: string,
-  endDate?: string
+  endDate?: string,
+  correlationId?: string
+
 ): Promise<ApiResponse<PagedResponse<AuditLogResponse>>> {
   const params = new URLSearchParams();
   params.append('page', page.toString());
@@ -387,6 +390,34 @@ export async function fetchAuditLogs(
   if (action) params.append('action', action.toString());
   if (startDate) params.append('startDate', startDate);
   if (endDate) params.append('endDate', endDate);
+  if (correlationId) params.append('correlationId', correlationId);
 
-  return apiClient(`/platformadmin/audit-logs?${params.toString()}`);
+  return apiClient<PagedResponse<AuditLogResponse>>(`/platformadmin/audit-logs?${params.toString()}`);
+}
+
+export interface ExceptionLogResponse {
+  timestampUtc: string;
+  level: string;
+  correlationId?: string;
+  httpMethod?: string;
+  requestPath?: string;
+  statusCode?: number;
+  userId?: string;
+  role?: string;
+  restaurantId?: string;
+  exceptionType?: string;
+  message: string;
+}
+
+export async function fetchExceptionLogs(
+  page: number = 1,
+  pageSize: number = 20,
+  correlationId?: string
+): Promise<ApiResponse<PagedResponse<ExceptionLogResponse>>> {
+  const params = new URLSearchParams();
+  params.append('page', page.toString());
+  params.append('pageSize', pageSize.toString());
+  if (correlationId) params.append('correlationId', correlationId);
+
+  return apiClient<PagedResponse<ExceptionLogResponse>>(`/platformadmin/exception-logs?${params.toString()}`);
 }

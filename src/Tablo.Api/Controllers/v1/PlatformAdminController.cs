@@ -92,5 +92,12 @@ namespace Tablo.Api.Controllers.v1
             return Ok(ApiResponse<Tablo.Application.Common.Models.PagedResponse<AuditLogResponse>>.Success(response, "Audit logs retrieved successfully."));
         }
 
+        [HttpGet("exception-logs")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<ActionResult<ApiResponse<Tablo.Application.Common.Models.PagedResponse<ExceptionLogResponse>>>> GetExceptionLogs([FromServices] IExceptionLogService exceptionLogService, [FromQuery] GetExceptionLogsQuery query)
+        {
+            var response = await exceptionLogService.GetExceptionLogsAsync(query);
+            return Ok(ApiResponse<Tablo.Application.Common.Models.PagedResponse<ExceptionLogResponse>>.Success(response, "Exception logs retrieved successfully."));
+        }
     }
 }

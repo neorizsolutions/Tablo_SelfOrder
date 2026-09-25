@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Tablo.Application.Common.Interfaces;
+using Tablo.Application.Common.Models;
 using Tablo.Application.Orders;
 using Tablo.Domain.Entities;
 using Tablo.Domain.Enums;
@@ -123,6 +124,19 @@ namespace Tablo.Application.Services
                 throw new DomainException("One or more selected menu items are invalid or belong to a different restaurant.");
             }
 
+            var stockTrackedItemIds = menuItems.Where(m => m.StockTrackingEnabled).Select(m => m.Id).ToList();
+            var preCheckReservations = new Dictionary<Guid, int>();
+            if (stockTrackedItemIds.Any())
+            {
+                var reservations = await _context.StockReservations
+                    .AsNoTracking()
+                    .Where(r => stockTrackedItemIds.Contains(r.MenuItemId) && r.ExpiresAtUtc > DateTime.UtcNow)
+                    .GroupBy(r => r.MenuItemId)
+                    .Select(g => new { MenuItemId = g.Key, Quantity = g.Sum(r => r.Quantity) })
+                    .ToListAsync(cancellationToken);
+                preCheckReservations = reservations.ToDictionary(r => r.MenuItemId, r => r.Quantity);
+            }
+
             // Validate active & available status on all items
             foreach (var menuItem in menuItems)
             {
@@ -145,9 +159,7 @@ namespace Tablo.Application.Services
                     // NOTE: The definitive stock availability check (with row-level locking)
                     // occurs inside the transaction below. This pre-check is a fast-fail to
                     // give better error messages before opening a transaction.
-                    var activeReservations = await _context.StockReservations
-                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
-                        .SumAsync(r => r.Quantity, cancellationToken);
+                    var activeReservations = preCheckReservations.GetValueOrDefault(menuItem.Id, 0);
 
                     var availableStock = (menuItem.StockQuantity ?? 0) - activeReservations;
 
@@ -156,6 +168,24 @@ namespace Tablo.Application.Services
                         throw new DomainException($"Not enough stock for '{menuItem.Name}'. Only {availableStock} left.");
                     }
                 }
+            }
+
+            // 4.5 Batch Load Modifiers to eliminate N+1
+            var allRequiredModifierIds = normalizedItems
+                .SelectMany(ni => ni.ModifierIds)
+                .Distinct()
+                .ToList();
+
+            Dictionary<Guid, MenuItemModifier> modifierLookup = new();
+            if (allRequiredModifierIds.Any())
+            {
+                var allModifiers = await _context.MenuItemModifiers
+                    .AsNoTracking()
+                    .IgnoreQueryFilters()
+                    .Where(m => allRequiredModifierIds.Contains(m.Id) && m.IsActive)
+                    .ToListAsync(cancellationToken);
+
+                modifierLookup = allModifiers.ToDictionary(m => m.Id);
             }
 
             decimal subtotal = 0.00m;
@@ -171,10 +201,17 @@ namespace Tablo.Application.Services
 
                 if (normalizedItem.ModifierIds.Any())
                 {
-                    var modifiers = await _context.MenuItemModifiers
-                        .IgnoreQueryFilters()
-                        .Where(m => m.MenuItemId == menuItem.Id && normalizedItem.ModifierIds.Contains(m.Id) && m.IsActive)
-                        .ToListAsync(cancellationToken);
+                    var modifiers = new List<MenuItemModifier>();
+                    // Iterate only distinct IDs to mimic EF Core 'Contains' (IN clause) behavior.
+                    // This ensures that if there are duplicates in ModifierIds, modifiers.Count
+                    // will be strictly less than normalizedItem.ModifierIds.Count, failing validation.
+                    foreach (var modId in normalizedItem.ModifierIds.Distinct())
+                    {
+                        if (modifierLookup.TryGetValue(modId, out var mod) && mod.MenuItemId == menuItem.Id)
+                        {
+                            modifiers.Add(mod);
+                        }
+                    }
 
                     if (modifiers.Count < normalizedItem.ModifierIds.Count)
                     {
@@ -278,12 +315,21 @@ namespace Tablo.Application.Services
                                 }
 
                                 // Re-validate stock inside the serializable transaction to catch races
+                                var txnReservations = new Dictionary<Guid, int>();
+                                if (stockTrackedItemIds.Any())
+                                {
+                                    var reservations = await _context.StockReservations
+                                        .Where(r => stockTrackedItemIds.Contains(r.MenuItemId) && r.ExpiresAtUtc > DateTime.UtcNow)
+                                        .GroupBy(r => r.MenuItemId)
+                                        .Select(g => new { MenuItemId = g.Key, Quantity = g.Sum(r => r.Quantity) })
+                                        .ToListAsync(cancellationToken);
+                                    txnReservations = reservations.ToDictionary(r => r.MenuItemId, r => r.Quantity);
+                                }
+
                                 foreach (var menuItem in menuItems.Where(m => m.StockTrackingEnabled))
                                 {
                                     var quantityRequested = normalizedItems.Where(ni => ni.MenuItemId == menuItem.Id).Sum(ni => ni.Quantity);
-                                    var activeReservationsInTxn = await _context.StockReservations
-                                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
-                                        .SumAsync(r => r.Quantity, cancellationToken);
+                                    var activeReservationsInTxn = txnReservations.GetValueOrDefault(menuItem.Id, 0);
                                     
                                     Console.WriteLine($"[DEBUG-OrderService] Item {menuItem.Name} - Requested: {quantityRequested}, ActiveRes: {activeReservationsInTxn}, Stock: {menuItem.StockQuantity}");
 
@@ -380,15 +426,26 @@ namespace Tablo.Application.Services
 
             // SignalR broadcast of authoritative availability for stock-tracked items
             // This runs strictly outside the database transaction, after a successful commit.
+            var postTxnReservations = new Dictionary<Guid, List<Tablo.Application.Common.Models.PendingReservation>>();
+            if (stockTrackedItemIds.Any())
+            {
+                var allPending = await _context.StockReservations
+                    .AsNoTracking()
+                    .Where(r => stockTrackedItemIds.Contains(r.MenuItemId) && r.ExpiresAtUtc > DateTime.UtcNow)
+                    .Select(r => new { r.MenuItemId, Pending = new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc) })
+                    .ToListAsync(cancellationToken);
+                
+                postTxnReservations = allPending
+                    .GroupBy(x => x.MenuItemId)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.Pending).ToList());
+            }
+
             foreach (var normalizedItem in normalizedItems)
             {
                 var menuItem = menuItems.First(mi => mi.Id == normalizedItem.MenuItemId);
                 if (menuItem.StockTrackingEnabled)
                 {
-                    var activeReservationsQuery = await _context.StockReservations
-                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
-                        .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc))
-                        .ToListAsync(cancellationToken);
+                    var activeReservationsQuery = postTxnReservations.GetValueOrDefault(menuItem.Id) ?? new List<Tablo.Application.Common.Models.PendingReservation>();
 
                     var activeReservationsCount = activeReservationsQuery.Sum(r => r.Quantity);
                     var availableStock = (menuItem.StockQuantity ?? 0) - activeReservationsCount;
@@ -541,16 +598,28 @@ namespace Tablo.Application.Services
             );
         }
 
-        public async Task<IEnumerable<OrderResponse>> GetOrdersAsync(CancellationToken cancellationToken = default)
+        public async Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default)
         {
             var tenantId = GetRequiredTenantId();
-            var orders = await _context.Orders
+            var query = _context.Orders
                 .Include(o => o.Items)
-                .Where(o => o.RestaurantId == tenantId && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)
+                .Where(o => o.RestaurantId == tenantId && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed);
+
+            var totalCount = await query.CountAsync(cancellationToken);
+
+            var orders = await query
                 .OrderByDescending(o => o.CreatedUtc)
+                .ThenByDescending(o => o.Id)
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
                 .ToListAsync(cancellationToken);
 
-            return orders.Select(o => MapToResponse(o));
+            return new PagedResponse<OrderResponse>(
+                orders.Select(o => MapToResponse(o)),
+                totalCount,
+                request.Page,
+                request.PageSize
+            );
         }
 
         public async Task<OrderResponse> GetOrderByIdAsync(Guid id, CancellationToken cancellationToken = default)

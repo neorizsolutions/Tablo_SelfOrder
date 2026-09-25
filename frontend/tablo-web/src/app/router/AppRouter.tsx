@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '../providers/AuthProvider';
 import { ProtectedRoute } from './ProtectedRoute';
@@ -12,29 +12,37 @@ import PaymentSuccessPage from '../../features/customer/PaymentSuccessPage';
 import { LoginPage } from '../../features/auth/pages/LoginPage';
 
 // Authenticated Staff Flow
-import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
-import { OrdersListPage } from '../../features/dashboard/pages/OrdersListPage';
-import { MenuManagementPage } from '../../features/dashboard/pages/MenuManagementPage';
-import { StockAvailabilityPage } from '../../features/dashboard/pages/StockAvailabilityPage';
-import { ReportsDashboardPage } from '../../features/dashboard/pages/ReportsDashboardPage';
-import { RestaurantSettingsPage } from '../../features/dashboard/pages/RestaurantSettingsPage';
-import { RestaurantProfilePage } from '../../features/dashboard/pages/RestaurantProfilePage';
-import { ScannerPage } from '../../features/scanner/ScannerPage';
+const DashboardPage = React.lazy(() => import('../../features/dashboard/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
+const OrdersListPage = React.lazy(() => import('../../features/dashboard/pages/OrdersListPage').then(module => ({ default: module.OrdersListPage })));
+const MenuManagementPage = React.lazy(() => import('../../features/dashboard/pages/MenuManagementPage').then(module => ({ default: module.MenuManagementPage })));
+const StockAvailabilityPage = React.lazy(() => import('../../features/dashboard/pages/StockAvailabilityPage').then(module => ({ default: module.StockAvailabilityPage })));
+const ReportsDashboardPage = React.lazy(() => import('../../features/dashboard/pages/ReportsDashboardPage').then(module => ({ default: module.ReportsDashboardPage })));
+const RestaurantSettingsPage = React.lazy(() => import('../../features/dashboard/pages/RestaurantSettingsPage').then(module => ({ default: module.RestaurantSettingsPage })));
+const RestaurantProfilePage = React.lazy(() => import('../../features/dashboard/pages/RestaurantProfilePage').then(module => ({ default: module.RestaurantProfilePage })));
+const ScannerPage = React.lazy(() => import('../../features/scanner/ScannerPage').then(module => ({ default: module.ScannerPage })));
 
 // Platform Admin Flow
-import { PlatformDashboardPage } from '../../features/platform/pages/PlatformDashboardPage';
-import { PlatformRestaurantsPage } from '../../features/platform/pages/PlatformRestaurantsPage';
-import { PlatformRestaurantProfilePage } from '../../features/platform/pages/PlatformRestaurantProfilePage';
-import { PlatformOrdersPage } from '../../features/platform/pages/PlatformOrdersPage';
-import { PlatformAuditLogsPage } from '../../features/platform/pages/PlatformAuditLogsPage';
+const PlatformDashboardPage = React.lazy(() => import('../../features/platform/pages/PlatformDashboardPage').then(module => ({ default: module.PlatformDashboardPage })));
+const PlatformRestaurantsPage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantsPage').then(module => ({ default: module.PlatformRestaurantsPage })));
+const PlatformRestaurantProfilePage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantProfilePage').then(module => ({ default: module.PlatformRestaurantProfilePage })));
+const PlatformOrdersPage = React.lazy(() => import('../../features/platform/pages/PlatformOrdersPage').then(module => ({ default: module.PlatformOrdersPage })));
+const PlatformAuditLogsPage = React.lazy(() => import('../../features/platform/pages/PlatformAuditLogsPage').then(module => ({ default: module.PlatformAuditLogsPage })));
+const PlatformExceptionLogsPage = React.lazy(() => import('../../features/platform/pages/PlatformExceptionLogsPage').then(module => ({ default: module.PlatformExceptionLogsPage })));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center min-h-[50vh]">
+    <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+  </div>
+);
 
 
 export const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          {/* ── Customer Public Ordering Flow ──────────────────────── */}
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            {/* ── Customer Public Ordering Flow ──────────────────────── */}
           <Route path="/menu/:qrToken" element={<MenuPage />} />
           <Route path="/order/checkout/:qrToken/:publicOrderToken" element={<CheckoutPage />} />
           {/* Payment success page — end of customer journey */}
@@ -63,12 +71,14 @@ export const AppRouter: React.FC = () => {
             <Route path="/platform/restaurants/:id" element={<PlatformRestaurantProfilePage />} />
             <Route path="/platform/orders" element={<PlatformOrdersPage />} />
             <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
+            <Route path="/platform/exception-logs" element={<PlatformExceptionLogsPage />} />
 
           </Route>
 
           {/* ── Fallback Catch-all Route ─────────────────────────── */}
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );

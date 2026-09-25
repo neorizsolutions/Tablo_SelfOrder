@@ -25,7 +25,7 @@ namespace Tablo.Api.Middleware
             _env = env;
         }
 
-        public async Task InvokeAsync(HttpContext context)
+        public async Task InvokeAsync(HttpContext context, Tablo.Application.Common.Interfaces.ICurrentUser currentUser, Tablo.Application.Common.Interfaces.ICurrentTenant currentTenant)
         {
             try
             {
@@ -33,11 +33,11 @@ namespace Tablo.Api.Middleware
             }
             catch (Exception ex)
             {
-                await HandleExceptionAsync(context, ex);
+                await HandleExceptionAsync(context, ex, currentUser, currentTenant);
             }
         }
 
-        private Task HandleExceptionAsync(HttpContext context, Exception exception)
+        private Task HandleExceptionAsync(HttpContext context, Exception exception, Tablo.Application.Common.Interfaces.ICurrentUser currentUser, Tablo.Application.Common.Interfaces.ICurrentTenant currentTenant)
         {
             var code = HttpStatusCode.InternalServerError;
             string result;
@@ -46,61 +46,102 @@ namespace Tablo.Api.Middleware
             
             var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-            switch (exception)
+            var userId = currentUser.IsAuthenticated && currentUser.Id.HasValue ? currentUser.Id.Value.ToString() : "anonymous";
+            var role = currentUser.IsAuthenticated && !string.IsNullOrEmpty(currentUser.Role) ? currentUser.Role : "anonymous";
+            var restaurantId = currentTenant.IsTenantSet && currentTenant.Id.HasValue ? currentTenant.Id.Value.ToString() : "null";
+
+            string? correlationIdStr = null;
+            if (context.Request.Headers.TryGetValue("X-Correlation-ID", out var correlationId))
             {
-                case ValidationException validationException:
-                    code = HttpStatusCode.BadRequest;
-                    var valResponse = ApiResponse<object>.Failure(validationException.Errors, "Validation failed.");
-                    result = JsonSerializer.Serialize(valResponse, jsonOptions);
-                    break;
+                correlationIdStr = correlationId.ToString();
+            }
+            else if (context.Response.Headers.TryGetValue("X-Correlation-ID", out var responseCorrelationId))
+            {
+                correlationIdStr = responseCorrelationId.ToString();
+            }
 
-                case DomainException domainException:
-                    _logger.LogWarning("Domain exception occurred: {Message}", domainException.Message);
-                    code = HttpStatusCode.BadRequest;
-                    var domResponse = ApiResponse<object>.Failure(domainException.Message);
-                    result = JsonSerializer.Serialize(domResponse, jsonOptions);
-                    break;
+            var httpMethod = context.Request.Method;
+            var requestPath = context.Request.Path;
+            var exceptionType = exception.GetType().Name;
 
-                case ConflictException conflictException:
-                    _logger.LogWarning("Conflict exception occurred: {Message}", conflictException.Message);
-                    code = HttpStatusCode.Conflict;
-                    var conflictResponse = ApiResponse<object>.Failure(conflictException.Message);
-                    result = JsonSerializer.Serialize(conflictResponse, jsonOptions);
-                    break;
+            using (Serilog.Context.LogContext.PushProperty("UserId", userId))
+            using (Serilog.Context.LogContext.PushProperty("Role", role))
+            using (Serilog.Context.LogContext.PushProperty("RestaurantId", restaurantId))
+            using (Serilog.Context.LogContext.PushProperty("HttpMethod", httpMethod))
+            using (Serilog.Context.LogContext.PushProperty("RequestPath", requestPath))
+            using (Serilog.Context.LogContext.PushProperty("ExceptionType", exceptionType))
+            {
+                switch (exception)
+                {
+                    case ValidationException validationException:
+                        code = HttpStatusCode.BadRequest;
+                        using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        {
+                            _logger.LogWarning("Validation exception occurred for request {HttpMethod} {RequestPath}: {Message}", httpMethod, requestPath, validationException.Message);
+                        }
+                        var valResponse = ApiResponse<object>.Failure(validationException.Errors, "Validation failed.");
+                        result = JsonSerializer.Serialize(valResponse, jsonOptions);
+                        break;
 
-                case KeyNotFoundException:
-                    _logger.LogWarning("KeyNotFound exception occurred for request {Path}", context.Request.Path);
-                    code = HttpStatusCode.NotFound;
-                    var notFoundResponse = ApiResponse<object>.Failure("The requested resource was not found.");
-                    result = JsonSerializer.Serialize(notFoundResponse, jsonOptions);
-                    break;
+                    case DomainException domainException:
+                        code = HttpStatusCode.BadRequest;
+                        using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        {
+                            _logger.LogWarning("Domain exception occurred for request {HttpMethod} {RequestPath}: {Message}", httpMethod, requestPath, domainException.Message);
+                        }
+                        var domResponse = ApiResponse<object>.Failure(domainException.Message);
+                        result = JsonSerializer.Serialize(domResponse, jsonOptions);
+                        break;
 
-                case UnauthorizedAccessException unauthorizedAccessException:
-                    _logger.LogWarning("Unauthorized access attempt for request {Path}: {Message}", context.Request.Path, unauthorizedAccessException.Message);
-                    code = HttpStatusCode.Forbidden;
-                    var unauthorizedResponse = ApiResponse<object>.Failure(unauthorizedAccessException.Message);
-                    result = JsonSerializer.Serialize(unauthorizedResponse, jsonOptions);
-                    break;
+                    case ConflictException conflictException:
+                        code = HttpStatusCode.Conflict;
+                        using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        {
+                            _logger.LogWarning("Conflict exception occurred for request {HttpMethod} {RequestPath}: {Message}", httpMethod, requestPath, conflictException.Message);
+                        }
+                        var conflictResponse = ApiResponse<object>.Failure(conflictException.Message);
+                        result = JsonSerializer.Serialize(conflictResponse, jsonOptions);
+                        break;
 
-                default:
-                    _logger.LogError(exception, "An unhandled exception occurred: {Message}", exception.Message);
-                    code = HttpStatusCode.InternalServerError;
-                    var message = _env.IsDevelopment()
-                        ? exception.ToString()
-                        : "An unexpected error occurred on the server.";
-                    var errResponse = ApiResponse<object>.Failure(message);
-                    
-                    if (context.Request.Headers.TryGetValue("X-Correlation-ID", out var correlationId))
-                    {
-                        errResponse.CorrelationId = correlationId.ToString();
-                    }
-                    else if (context.Response.Headers.TryGetValue("X-Correlation-ID", out var responseCorrelationId))
-                    {
-                        errResponse.CorrelationId = responseCorrelationId.ToString();
-                    }
+                    case KeyNotFoundException:
+                        code = HttpStatusCode.NotFound;
+                        using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        {
+                            _logger.LogWarning("KeyNotFound exception occurred for request {HttpMethod} {RequestPath}", httpMethod, requestPath);
+                        }
+                        var notFoundResponse = ApiResponse<object>.Failure("The requested resource was not found.");
+                        result = JsonSerializer.Serialize(notFoundResponse, jsonOptions);
+                        break;
 
-                    result = JsonSerializer.Serialize(errResponse, jsonOptions);
-                    break;
+                    case UnauthorizedAccessException unauthorizedAccessException:
+                        code = HttpStatusCode.Forbidden;
+                        using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        {
+                            _logger.LogWarning("Unauthorized access attempt for request {HttpMethod} {RequestPath}: {Message}", httpMethod, requestPath, unauthorizedAccessException.Message);
+                        }
+                        var unauthorizedResponse = ApiResponse<object>.Failure(unauthorizedAccessException.Message);
+                        result = JsonSerializer.Serialize(unauthorizedResponse, jsonOptions);
+                        break;
+
+                    default:
+                        code = HttpStatusCode.InternalServerError;
+                        using (Serilog.Context.LogContext.PushProperty("StatusCode", (int)code))
+                        {
+                            _logger.LogError(exception, "An unhandled exception occurred processing request {HttpMethod} {RequestPath}: {Message}", httpMethod, requestPath, exception.Message);
+                        }
+                        var message = _env.IsDevelopment()
+                            ? exception.ToString()
+                            : "An unexpected error occurred on the server.";
+                        var errResponse = ApiResponse<object>.Failure(message);
+                        
+                        if (correlationIdStr != null)
+                        {
+                            errResponse.CorrelationId = correlationIdStr;
+                        }
+
+                        result = JsonSerializer.Serialize(errResponse, jsonOptions);
+                        break;
+                }
             }
 
             context.Response.StatusCode = (int)code;
