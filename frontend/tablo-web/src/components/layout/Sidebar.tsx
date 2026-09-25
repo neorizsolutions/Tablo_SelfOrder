@@ -12,6 +12,7 @@ import {
   Shield,
   Building,
   X,
+  ServerCrash,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { Avatar } from '../ui/Avatar';
@@ -108,6 +109,13 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: 'Audit Logs',
     path: '/platform/audit-logs',
     icon: <Shield className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
+    label: 'Exception Logs',
+    path: '/platform/exception-logs',
+    icon: <ServerCrash className="w-4 h-4" />,
     isImplemented: true,
     roles: ['PlatformAdmin'],
   },
