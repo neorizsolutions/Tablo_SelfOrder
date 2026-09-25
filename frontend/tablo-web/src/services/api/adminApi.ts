@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 import { ENV } from '../../app/config/env';
 import { authStorage } from '../storage/authStorage';
-import type { ApiResponse } from '../../types/api';
+import type { ApiResponse, PagedResponse } from '../../types/api';
 
 // ── Reports types ──────────────────────────────────────────────────────────
 export interface PopularItem {
@@ -188,8 +188,8 @@ export const adminApi = {
   },
 
   // ── Orders ───────────────────────────────────────────────────────────────
-  async getOrders(): Promise<ApiResponse<OrderResponse[]>> {
-    return apiClient<OrderResponse[]>('/orders');
+  async getOrders(page: number = 1, pageSize: number = 20): Promise<ApiResponse<PagedResponse<OrderResponse>>> {
+    return apiClient<PagedResponse<OrderResponse>>(`/orders?page=${page}&pageSize=${pageSize}`);
   },
 
   async getOrderById(id: string): Promise<ApiResponse<OrderResponse>> {
