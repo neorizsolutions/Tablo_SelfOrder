@@ -5,6 +5,7 @@ import {
   fetchPublicOrder,
   createPaymentIntent,
   verifyPayment,
+  releasePublicReservation,
 } from '../../services/api';
 import type { PublicMenuResponse, PublicOrderResponse } from '../../services/api';
 import './CheckoutPage.css';
@@ -77,6 +78,9 @@ export default function CheckoutPage() {
 
   const [reservationExpiry, setReservationExpiry] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+
+  const [showReleaseConfirm, setShowReleaseConfirm] = useState(false);
+  const [releasing, setReleasing] = useState(false);
 
   useEffect(() => {
     if (!qrToken || !publicOrderToken) {
@@ -222,6 +226,27 @@ export default function CheckoutPage() {
     }
   }
 
+  async function handleReleaseReservation() {
+    if (!publicOrderToken) return;
+    setReleasing(true);
+    try {
+      const res = await releasePublicReservation(publicOrderToken);
+      if (res.succeeded) {
+        setTimeLeft(0);
+        setState('expired');
+      } else {
+        setError(res.message ?? 'Failed to release reservation. Please try again.');
+        setState('error');
+      }
+    } catch (e) {
+      setError('An error occurred. Please try again.');
+      setState('error');
+    } finally {
+      setReleasing(false);
+      setShowReleaseConfirm(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 text-gray-500 gap-4">
@@ -255,28 +280,37 @@ export default function CheckoutPage() {
 
       {/* Reservation Timer Banner */}
       {reservationExpiry && timeLeft !== null && timeLeft > 0 && state !== 'success' && state !== 'expired' && (
-        <div className={`flex items-center gap-3 p-4 rounded-2xl mb-6 border transition-colors ${
+        <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-2xl mb-6 border transition-colors ${
           timeLeft <= 10 
             ? 'bg-red-600/20 border-red-500 text-red-400 animate-pulse' 
             : timeLeft <= 60 
               ? 'bg-red-500/10 border-red-500/30 text-red-400' 
               : 'bg-green-600/10 border-green-600/30 text-green-600'
         }`}>
-          <span className="text-xl animate-pulse">⏳</span>
-          <div className="flex flex-col">
-            <span className="text-xs font-bold uppercase tracking-wider mb-0.5">
-              {timeLeft <= 60 ? 'Reservation expiring soon' : 'Items Reserved'}
-            </span>
-            <span className="text-sm font-medium text-gray-700">
-              {timeLeft <= 60 
-                ? <>Your items will be released in <strong className={timeLeft <= 10 ? 'text-red-400 font-extrabold text-lg' : 'text-red-400 font-bold'}>{Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}</strong> if payment is not completed.</>
-                : <span className="flex flex-col gap-0.5">
-                    <span>Your selected items are reserved for <strong className="font-bold text-green-600">{Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}</strong>.</span>
-                    <span>Complete your payment before the timer expires.</span>
-                  </span>
-              }
-            </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xl animate-pulse">⏳</span>
+            <div className="flex flex-col">
+              <span className="text-xs font-bold uppercase tracking-wider mb-0.5">
+                {timeLeft <= 60 ? 'Reservation expiring soon' : 'Items Reserved'}
+              </span>
+              <span className="text-sm font-medium text-gray-700">
+                {timeLeft <= 60
+                  ? <>Your items will be released in <strong className={timeLeft <= 10 ? 'text-red-400 font-extrabold text-lg' : 'text-red-400 font-bold'}>{Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}</strong> if payment is not completed.</>
+                  : <span className="flex flex-col gap-0.5">
+                      <span>Your selected items are reserved for <strong className="font-bold text-green-600">{Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}</strong>.</span>
+                      <span>Complete your payment before the timer expires.</span>
+                    </span>
+                }
+              </span>
+            </div>
           </div>
+          <button
+            className="w-full sm:w-auto shrink-0 px-4 py-2.5 text-xs font-bold rounded-xl border border-current hover:bg-current hover:text-white transition-colors disabled:opacity-50"
+            onClick={() => setShowReleaseConfirm(true)}
+            disabled={state === 'paying' || state === 'verifying' || releasing}
+          >
+            Release Reservation
+          </button>
         </div>
       )}
 
@@ -418,6 +452,36 @@ export default function CheckoutPage() {
           Payment is processed securely via Razorpay. Your card details never reach our servers.
         </p>
       </div>
+
+      {/* Release Confirmation Modal */}
+      {showReleaseConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl p-6 shadow-2xl max-w-sm w-full animate-in fade-in zoom-in duration-200">
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Release your reservation?</h2>
+            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
+              Your reserved items will become available to other customers.
+              You will need to start checkout again if you want to order these items.
+            </p>
+
+            <div className="flex gap-3">
+              <button
+                className="flex-1 py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl transition-colors disabled:opacity-50"
+                onClick={() => setShowReleaseConfirm(false)}
+                disabled={releasing}
+              >
+                Keep Reservation
+              </button>
+              <button
+                className="flex-1 py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                onClick={handleReleaseReservation}
+                disabled={releasing}
+              >
+                {releasing ? <span className="cp-spinner-sm" /> : 'Release'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
