@@ -83,120 +83,11 @@ namespace Tablo.Infrastructure.Services.Logging
 
                 foreach (var resultFieldList in pagedResults)
                 {
-                    var response = new ExceptionLogResponse();
-                    var rawMessage = string.Empty;
-
-                    foreach (var field in resultFieldList)
+                    var response = ParseCloudWatchRecord(resultFieldList);
+                    if (response != null)
                     {
-                        switch (field.Field)
-                        {
-                            case "@timestamp":
-                                if (DateTime.TryParse(field.Value, out var ts)) response.TimestampUtc = ts.ToUniversalTime();
-                                break;
-                            case "@message":
-                                rawMessage = field.Value;
-                                break;
-                            case "Level":
-                                response.Level = field.Value;
-                                break;
-                            case "CorrelationId":
-                                response.CorrelationId = field.Value;
-                                break;
-                            case "HttpMethod":
-                                response.HttpMethod = field.Value;
-                                break;
-                            case "RequestPath":
-                                response.RequestPath = field.Value;
-                                break;
-                            case "StatusCode":
-                                if (int.TryParse(field.Value, out var sc)) response.StatusCode = sc;
-                                break;
-                            case "UserId":
-                                response.UserId = field.Value;
-                                break;
-                            case "Role":
-                                response.Role = field.Value;
-                                break;
-                            case "RestaurantId":
-                                response.RestaurantId = field.Value;
-                                break;
-                            case "ExceptionType":
-                                response.ExceptionType = field.Value;
-                                break;
-                        }
+                        items.Add(response);
                     }
-
-                    // Extract safe message from JSON or fallback
-                    try
-                    {
-                        var jsonDoc = JsonDocument.Parse(rawMessage);
-                        
-                        // Ensure Level is parsed if CloudWatch Insights missed it
-                        if (string.IsNullOrEmpty(response.Level) && jsonDoc.RootElement.TryGetProperty("Level", out var levelElement))
-                        {
-                            response.Level = levelElement.GetString();
-                        }
-                        
-                        if (jsonDoc.RootElement.TryGetProperty("RenderedMessage", out var msgElement) || jsonDoc.RootElement.TryGetProperty("MessageTemplate", out msgElement))
-                        {
-                            response.Message = msgElement.GetString() ?? rawMessage;
-                        }
-                        else
-                        {
-                            response.Message = rawMessage;
-                        }
-
-                        var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                        
-                        if (jsonDoc.RootElement.TryGetProperty("Properties", out var propsElement))
-                        {
-                            if (propsElement.TryGetProperty("ExceptionDetail", out var exDetailElement))
-                            {
-                                response.ExceptionDetail = JsonSerializer.Deserialize<ExceptionDetail>(exDetailElement.GetRawText(), jsonOptions);
-                            }
-                            if (propsElement.TryGetProperty("TraceId", out var traceIdElement))
-                            {
-                                response.TraceId = traceIdElement.GetString();
-                            }
-                            if (propsElement.TryGetProperty("Environment", out var envElement))
-                            {
-                                response.Environment = envElement.GetString();
-                            }
-                        }
-                        else 
-                        {
-                           if (jsonDoc.RootElement.TryGetProperty("ExceptionDetail", out var exDetailElement2))
-                           {
-                               response.ExceptionDetail = JsonSerializer.Deserialize<ExceptionDetail>(exDetailElement2.GetRawText(), jsonOptions);
-                           }
-                           if (jsonDoc.RootElement.TryGetProperty("TraceId", out var traceIdElement2))
-                           {
-                               response.TraceId = traceIdElement2.GetString();
-                           }
-                           if (jsonDoc.RootElement.TryGetProperty("Environment", out var envElement2))
-                           {
-                               response.Environment = envElement2.GetString();
-                           }
-                        }
-                    }
-                    catch
-                    {
-                        response.Message = rawMessage;
-                    }
-
-                    // STRICT BACKEND CLASSIFICATION RULE
-                    // Only yield genuine exception/error events.
-                    var isError = string.Equals(response.Level, "Error", StringComparison.OrdinalIgnoreCase) || 
-                                  string.Equals(response.Level, "Fatal", StringComparison.OrdinalIgnoreCase);
-                    
-                    var hasExceptionInfo = response.ExceptionDetail != null || !string.IsNullOrEmpty(response.ExceptionType);
-                    
-                    if (!isError && !hasExceptionInfo)
-                    {
-                        continue; // Reject this log event (e.g. Information HTTP 200/204)
-                    }
-
-                    items.Add(response);
                 }
 
                 return new PagedResponse<ExceptionLogResponse>(items, -1, query.Page, query.PageSize); // Total count unknown without separate query
@@ -207,6 +98,124 @@ namespace Tablo.Infrastructure.Services.Logging
                 // Return empty instead of failing the request
                 return new PagedResponse<ExceptionLogResponse>(new List<ExceptionLogResponse>(), 0, query.Page, query.PageSize);
             }
+        }
+
+        public static ExceptionLogResponse? ParseCloudWatchRecord(List<ResultField> resultFieldList)
+        {
+            var response = new ExceptionLogResponse();
+            var rawMessage = string.Empty;
+
+            foreach (var field in resultFieldList)
+            {
+                switch (field.Field)
+                {
+                    case "@timestamp":
+                        if (DateTime.TryParse(field.Value, out var ts)) response.TimestampUtc = ts.ToUniversalTime();
+                        break;
+                    case "@message":
+                        rawMessage = field.Value;
+                        break;
+                    case "Level":
+                        response.Level = field.Value;
+                        break;
+                    case "CorrelationId":
+                        response.CorrelationId = field.Value;
+                        break;
+                    case "HttpMethod":
+                        response.HttpMethod = field.Value;
+                        break;
+                    case "RequestPath":
+                        response.RequestPath = field.Value;
+                        break;
+                    case "StatusCode":
+                        if (int.TryParse(field.Value, out var sc)) response.StatusCode = sc;
+                        break;
+                    case "UserId":
+                        response.UserId = field.Value;
+                        break;
+                    case "Role":
+                        response.Role = field.Value;
+                        break;
+                    case "RestaurantId":
+                        response.RestaurantId = field.Value;
+                        break;
+                    case "ExceptionType":
+                        response.ExceptionType = field.Value;
+                        break;
+                }
+            }
+
+            // Extract safe message from JSON or fallback
+            try
+            {
+                var jsonDoc = JsonDocument.Parse(rawMessage);
+                
+                // Ensure Level is parsed if CloudWatch Insights missed it
+                if (string.IsNullOrEmpty(response.Level) && jsonDoc.RootElement.TryGetProperty("Level", out var levelElement))
+                {
+                    response.Level = levelElement.GetString();
+                }
+                
+                if (jsonDoc.RootElement.TryGetProperty("RenderedMessage", out var msgElement) || jsonDoc.RootElement.TryGetProperty("MessageTemplate", out msgElement))
+                {
+                    response.Message = msgElement.GetString() ?? rawMessage;
+                }
+                else
+                {
+                    response.Message = rawMessage;
+                }
+
+                var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                
+                if (jsonDoc.RootElement.TryGetProperty("Properties", out var propsElement))
+                {
+                    if (propsElement.TryGetProperty("ExceptionDetail", out var exDetailElement))
+                    {
+                        response.ExceptionDetail = JsonSerializer.Deserialize<ExceptionDetail>(exDetailElement.GetRawText(), jsonOptions);
+                    }
+                    if (propsElement.TryGetProperty("TraceId", out var traceIdElement))
+                    {
+                        response.TraceId = traceIdElement.GetString();
+                    }
+                    if (propsElement.TryGetProperty("Environment", out var envElement))
+                    {
+                        response.Environment = envElement.GetString();
+                    }
+                }
+                else 
+                {
+                    if (jsonDoc.RootElement.TryGetProperty("ExceptionDetail", out var exDetailElement2))
+                    {
+                        response.ExceptionDetail = JsonSerializer.Deserialize<ExceptionDetail>(exDetailElement2.GetRawText(), jsonOptions);
+                    }
+                    if (jsonDoc.RootElement.TryGetProperty("TraceId", out var traceIdElement2))
+                    {
+                        response.TraceId = traceIdElement2.GetString();
+                    }
+                    if (jsonDoc.RootElement.TryGetProperty("Environment", out var envElement2))
+                    {
+                        response.Environment = envElement2.GetString();
+                    }
+                }
+            }
+            catch
+            {
+                response.Message = rawMessage;
+            }
+
+            // STRICT BACKEND CLASSIFICATION RULE
+            // Only yield genuine exception/error events.
+            var isError = string.Equals(response.Level, "Error", StringComparison.OrdinalIgnoreCase) || 
+                          string.Equals(response.Level, "Fatal", StringComparison.OrdinalIgnoreCase);
+            
+            var hasExceptionInfo = response.ExceptionDetail != null || !string.IsNullOrEmpty(response.ExceptionType);
+            
+            if (!isError && !hasExceptionInfo)
+            {
+                return null; // Reject this log event (e.g. Information HTTP 200/204)
+            }
+
+            return response;
         }
     }
 }
