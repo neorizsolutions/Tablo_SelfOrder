@@ -64,8 +64,10 @@ export const AppRouter: React.FC = () => {
             <Route path="/reports" element={<ReportsDashboardPage />} />
             <Route path="/profile" element={<RestaurantProfilePage />} />
             <Route path="/settings" element={<RestaurantSettingsPage />} />
+          </Route>
 
-            {/* ── Platform Admin Routes ─────────────────────────────── */}
+          {/* ── Platform Admin Routes ─────────────────────────────── */}
+          <Route element={<ProtectedRoute requiredRole="PlatformAdmin" />}>
             <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
             <Route path="/platform/restaurants" element={<PlatformRestaurantsPage />} />
             <Route path="/platform/restaurants/:id" element={<PlatformRestaurantProfilePage />} />
