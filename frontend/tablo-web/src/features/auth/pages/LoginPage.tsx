@@ -58,9 +58,7 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md space-y-8 relative z-10">
         {/* Brand Header */}
         <div className="text-center flex flex-col items-center">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-green-600 to-green-500 flex items-center justify-center font-black text-white text-2xl shadow-xl shadow-green-500/20 mb-3">
-            T
-          </div>
+          <img src="/favicon-48x48.png" alt="Tablo Icon" className="w-12 h-12 object-contain mb-3" />
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
             Welcome to Tablo
           </h1>

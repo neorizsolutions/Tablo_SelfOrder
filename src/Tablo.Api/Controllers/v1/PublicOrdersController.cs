@@ -43,5 +43,12 @@ namespace Tablo.Api.Controllers.v1
             var pdfBytes = await receiptService.GenerateReceiptPdfAsync(orderId);
             return File(pdfBytes, "application/pdf", $"Receipt_{publicOrderToken}.pdf");
         }
+
+        [HttpPost("{publicOrderToken}/release-reservation")]
+        public async Task<ActionResult<ApiResponse<object>>> ReleaseReservation(string publicOrderToken)
+        {
+            await _orderService.ReleasePublicReservationAsync(publicOrderToken);
+            return Ok(ApiResponse<object>.Success(null, "Reservation released successfully."));
+        }
     }
 }

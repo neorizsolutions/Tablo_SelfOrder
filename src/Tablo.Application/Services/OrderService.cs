@@ -789,5 +789,78 @@ namespace Tablo.Application.Services
                 restaurantLogoUrl
             );
         }
+
+        public async Task ReleasePublicReservationAsync(string publicOrderToken, CancellationToken cancellationToken = default)
+        {
+            if (_context is not DbContext efContext)
+            {
+                throw new InvalidOperationException("DbContext is required for transactions.");
+            }
+
+            var strategy = efContext.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                using var txn = await efContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+
+                var order = await _context.Orders
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(o => o.PublicOrderToken == publicOrderToken, cancellationToken);
+
+                if (order == null)
+                {
+                    throw new KeyNotFoundException("Order not found.");
+                }
+
+                if (order.Status == OrderStatus.Paid || order.Status == OrderStatus.Cancelled)
+                {
+                    throw new ConflictException($"Cannot release reservation. Order is already {order.Status}.");
+                }
+
+                var reservations = await _context.StockReservations
+                    .IgnoreQueryFilters()
+                    .Where(r => r.OrderId == order.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                    .ToListAsync(cancellationToken);
+
+                if (!reservations.Any())
+                {
+                    return;
+                }
+
+                // Explicit row locks to prevent race conditions with payment processing
+                var distinctMenuItemIds = reservations.Select(r => r.MenuItemId).Distinct().ToList();
+                foreach (var menuItemId in distinctMenuItemIds.OrderBy(id => id))
+                {
+                    await efContext.Database.ExecuteSqlRawAsync(
+                        "UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {0}",
+                        menuItemId);
+                }
+
+                foreach (var reservation in reservations)
+                {
+                    reservation.ExpiresAtUtc = DateTime.UtcNow.AddSeconds(-1);
+                    reservation.LastModifiedUtc = DateTime.UtcNow;
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+                await txn.CommitAsync(cancellationToken);
+
+                var menuItemsForBroadcast = await _context.MenuItems
+                    .IgnoreQueryFilters()
+                    .Where(m => distinctMenuItemIds.Contains(m.Id) && m.StockTrackingEnabled)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var menuItem in menuItemsForBroadcast)
+                {
+                    var activeReservationsQuery = await _context.StockReservations
+                        .Where(r => r.MenuItemId == menuItem.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                        .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc))
+                        .ToListAsync(cancellationToken);
+
+                    var activeReservationsCount = activeReservationsQuery.Sum(r => r.Quantity);
+                    var availableStock = (menuItem.StockQuantity ?? 0) - activeReservationsCount;
+                    await _inventoryNotifier.NotifyAvailabilityChangedAsync(order.RestaurantId, menuItem.Id, availableStock, activeReservationsQuery);
+                }
+            });
+        }
     }
 }

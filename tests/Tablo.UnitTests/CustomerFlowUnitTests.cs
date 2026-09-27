@@ -32,6 +32,7 @@ namespace Tablo.UnitTests
 
             var options = new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .ConfigureWarnings(x => x.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
                 .Options;
 
             _dbContext = new ApplicationDbContext(options, _fakeTenant, new FakeEncryptionService());
