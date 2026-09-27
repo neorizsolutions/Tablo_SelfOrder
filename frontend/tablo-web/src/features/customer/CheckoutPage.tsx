@@ -80,6 +80,7 @@ export default function CheckoutPage() {
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
   const [showReleaseConfirm, setShowReleaseConfirm] = useState(false);
+  const [showBackConfirm, setShowBackConfirm] = useState(false);
   const [releasing, setReleasing] = useState(false);
 
   useEffect(() => {
@@ -226,6 +227,29 @@ export default function CheckoutPage() {
     }
   }
 
+  async function handleAddMoreItems() {
+    if (!publicOrderToken) return;
+    setReleasing(true);
+    try {
+      const res = await releasePublicReservation(publicOrderToken);
+      if (res.succeeded) {
+        const newIdempotencyToken = crypto.randomUUID();
+        localStorage.setItem('tablo_cart_idempotency', newIdempotencyToken);
+        navigate(`/menu/${qrToken}`);
+      } else {
+        setError(res.message ?? 'Unable to release your reservation. Please try again.');
+        setState('error');
+        setShowBackConfirm(false);
+      }
+    } catch (e) {
+      setError('An error occurred. Please try again.');
+      setState('error');
+      setShowBackConfirm(false);
+    } finally {
+      setReleasing(false);
+    }
+  }
+
   async function handleReleaseReservation() {
     if (!publicOrderToken) return;
     setReleasing(true);
@@ -264,7 +288,13 @@ export default function CheckoutPage() {
       <header className="flex items-center gap-4 mb-6">
         <button 
           className="w-10 h-10 flex items-center justify-center rounded-full bg-white border border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-          onClick={() => navigate(`/menu/${qrToken}`)}
+          onClick={() => {
+            if (reservationExpiry && state !== 'success' && state !== 'expired' && timeLeft && timeLeft > 0) {
+              setShowBackConfirm(true);
+            } else {
+              navigate(`/menu/${qrToken}`);
+            }
+          }}
         >
           ←
         </button>
@@ -477,6 +507,45 @@ export default function CheckoutPage() {
                 disabled={releasing}
               >
                 {releasing ? <span className="cp-spinner-sm" /> : 'Release'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Back Confirmation Modal */}
+      {showBackConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl p-6 shadow-2xl max-w-sm w-full animate-in fade-in zoom-in duration-200">
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Your items are currently reserved</h2>
+            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
+              Your selected items are reserved for you. What would you like to do?
+            </p>
+
+            <div className="flex flex-col gap-3">
+              <button
+                className="w-full py-3 px-4 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50"
+                onClick={() => setShowBackConfirm(false)}
+                disabled={releasing}
+              >
+                Continue Checkout
+              </button>
+              <button
+                className="w-full py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl transition-colors disabled:opacity-50"
+                onClick={handleAddMoreItems}
+                disabled={releasing}
+              >
+                Add More Items
+              </button>
+              <button
+                className="w-full py-3 px-4 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-xl transition-colors disabled:opacity-50 border border-red-200"
+                onClick={() => {
+                  setShowBackConfirm(false);
+                  setShowReleaseConfirm(true);
+                }}
+                disabled={releasing}
+              >
+                Release Reservation
               </button>
             </div>
           </div>

@@ -45,10 +45,10 @@ namespace Tablo.Api.Controllers.v1
         }
 
         [HttpPost("{publicOrderToken}/release-reservation")]
-        public async Task<IActionResult> ReleaseReservation(string publicOrderToken)
+        public async Task<ActionResult<ApiResponse<object>>> ReleaseReservation(string publicOrderToken)
         {
             await _orderService.ReleasePublicReservationAsync(publicOrderToken);
-            return NoContent();
+            return Ok(ApiResponse<object>.Success(null, "Reservation released successfully."));
         }
     }
 }
