@@ -143,7 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       <div>
         <div className="h-16 px-6 flex items-center justify-between border-b border-gray-100">
           <div className="flex items-center">
-            <img src="/logo.png" alt="TABLO" className="h-10 object-contain" />
+            <img src="/logo.png" alt="TABLO" className="w-[120px] h-auto object-contain" />
           </div>
 
           {/* Close button for mobile */}
