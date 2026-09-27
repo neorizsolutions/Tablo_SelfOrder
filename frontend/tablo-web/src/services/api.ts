@@ -116,6 +116,13 @@ export async function fetchPublicOrder(publicOrderToken: string): Promise<ApiRes
   return apiClient<PublicOrderResponse>(`/public/orders/${encodeURIComponent(publicOrderToken)}`, { skipAuth: true });
 }
 
+export async function releasePublicReservation(publicOrderToken: string): Promise<ApiResponse<void>> {
+  return apiClient<void>(`/public/orders/${encodeURIComponent(publicOrderToken)}/release-reservation`, {
+    method: 'POST',
+    skipAuth: true,
+  });
+}
+
 // ── Payments ─────────────────────────────────────────────────────────────────
 
 export interface PaymentIntentResponse {

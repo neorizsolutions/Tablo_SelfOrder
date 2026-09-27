@@ -142,18 +142,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       {/* Header / Brand */}
       <div>
         <div className="h-16 px-6 flex items-center justify-between border-b border-gray-100">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-green-600 to-green-500 flex items-center justify-center font-black text-white text-lg shadow-lg shadow-green-500/20">
-              T
-            </div>
-            <div>
-              <h1 className="font-extrabold text-lg text-gray-900 tracking-tight leading-none">
-                TABLO
-              </h1>
-              <span className="text-[10px] text-green-600 font-semibold uppercase tracking-wider">
-                Restaurant SaaS
-              </span>
-            </div>
+          <div className="flex items-center">
+            <img src="/logo.png" alt="TABLO" className="w-[120px] h-auto object-contain" />
           </div>
 
           {/* Close button for mobile */}

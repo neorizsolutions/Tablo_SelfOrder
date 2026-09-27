@@ -24,7 +24,6 @@ export default function MenuPage() {
   const [customerPhone, setCustomerPhone] = useState(() => localStorage.getItem('tablo_customer_phone') || '');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [showReservationConfirm, setShowReservationConfirm] = useState(false);
 
   useEffect(() => {
     if (!qrToken) return;
@@ -213,7 +212,7 @@ export default function MenuPage() {
     }
     
     setCheckoutError(null);
-    setShowReservationConfirm(true);
+    executeReservation();
   };
 
   const executeReservation = async () => {
@@ -239,7 +238,6 @@ export default function MenuPage() {
       if (!res.succeeded || !res.data) {
         setCheckoutError(res.message ?? 'Failed to reserve items. Please try again.');
         setIsPlacingOrder(false);
-        setShowReservationConfirm(false);
         return;
       }
 
@@ -248,7 +246,6 @@ export default function MenuPage() {
     } catch (e: any) {
       setCheckoutError(e.message || 'An unexpected error occurred.');
       setIsPlacingOrder(false);
-      setShowReservationConfirm(false);
     }
   };
 
@@ -608,49 +605,7 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Reservation Confirmation Modal */}
-      {showReservationConfirm && (
-        <div className="mp-cart-overlay fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => !isPlacingOrder && setShowReservationConfirm(false)}>
-          <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl transform transition-all" onClick={e => e.stopPropagation()}>
-            <div className="p-6">
-              <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 text-2xl mb-4">
-                ⏳
-              </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Reserve your items?</h3>
-              <p className="text-sm text-gray-600 mb-4 leading-relaxed">
-                Your selected items will be temporarily reserved for <strong className="text-gray-900">5 minutes</strong> while you complete your payment.
-              </p>
-              <p className="text-sm text-gray-600 mb-6 leading-relaxed">
-                If payment is not completed within 5 minutes, the reservation will expire automatically and the items will become available again.
-              </p>
-              
-              <div className="flex gap-3">
-                <button 
-                  disabled={isPlacingOrder}
-                  className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold rounded-xl transition-colors disabled:opacity-50"
-                  onClick={() => setShowReservationConfirm(false)}
-                >
-                  Go Back
-                </button>
-                <button 
-                  disabled={isPlacingOrder}
-                  className="flex-1 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl shadow-md shadow-green-500/20 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center"
-                  onClick={executeReservation}
-                >
-                  {isPlacingOrder ? (
-                    <span className="flex items-center gap-2">
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                      Reserving...
-                    </span>
-                  ) : (
-                    'Continue'
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }

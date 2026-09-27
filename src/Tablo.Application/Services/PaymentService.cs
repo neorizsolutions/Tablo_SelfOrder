@@ -133,59 +133,98 @@ namespace Tablo.Application.Services
                 }
             }
 
-            payment.Status = webhookEvent.IsSuccess ? PaymentStatus.Paid : PaymentStatus.Failed;
-            payment.RawWebhookData = rawPayload.Length > 4000 ? rawPayload.Substring(0, 4000) : rawPayload;
-
-            if (webhookEvent.IsSuccess)
+            if (_context is not DbContext efContext)
             {
-                // Validate reservations before accepting payment
-                var reservations = await _context.StockReservations
-                    .IgnoreQueryFilters()
-                    .Where(r => r.OrderId == payment.OrderId)
-                    .ToListAsync(cancellationToken);
+                throw new InvalidOperationException("DbContext is required for transactions.");
+            }
 
-                if (reservations.Any(r => r.ExpiresAtUtc <= DateTime.UtcNow))
+            var strategy = efContext.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                efContext.ChangeTracker.Clear();
+                var isRelational = efContext.Database.IsRelational();
+                using var txn = isRelational ? await efContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken) : null;
+
+                var dbPayment = await _context.Payments
+                    .Include(p => p.Order)
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(p => p.Id == payment.Id, cancellationToken);
+
+                if (dbPayment == null || dbPayment.Order == null)
                 {
-                    payment.Order.MarkPaymentFailed();
-                    payment.FailureReason = "Reservation expired before payment completed. Requires refund.";
-                    payment.Status = PaymentStatus.Failed;
+                    throw new KeyNotFoundException("Payment or associated Order not found.");
                 }
-                else
+
+                dbPayment.Status = webhookEvent.IsSuccess ? PaymentStatus.Paid : PaymentStatus.Failed;
+                dbPayment.RawWebhookData = rawPayload.Length > 4000 ? rawPayload.Substring(0, 4000) : rawPayload;
+
+                if (webhookEvent.IsSuccess)
                 {
-                    payment.Order.MarkPaid();
-                    payment.Status = PaymentStatus.Paid;
+                    var reservations = await _context.StockReservations
+                        .IgnoreQueryFilters()
+                        .Where(r => r.OrderId == dbPayment.OrderId)
+                        .ToListAsync(cancellationToken);
 
                     if (reservations.Any())
                     {
-                        var menuItems = await _context.MenuItems
-                            .IgnoreQueryFilters()
-                            .Where(m => reservations.Select(r => r.MenuItemId).Contains(m.Id))
-                            .ToListAsync(cancellationToken);
-
-                        foreach (var reservation in reservations)
+                        var distinctMenuItemIds = reservations.Select(r => r.MenuItemId).Distinct().ToList();
+                        if (isRelational)
                         {
-                            var menuItem = menuItems.FirstOrDefault(m => m.Id == reservation.MenuItemId);
-                            if (menuItem != null && menuItem.StockTrackingEnabled && menuItem.StockQuantity.HasValue)
+                            foreach (var menuItemId in distinctMenuItemIds.OrderBy(id => id))
                             {
-                                menuItem.StockQuantity -= reservation.Quantity;
+                                await efContext.Database.ExecuteSqlRawAsync(
+                                    "UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {0}",
+                                    menuItemId);
                             }
                         }
-                        
-                        _context.StockReservations.RemoveRange(reservations);
+                    }
+
+                    if (reservations.Any(r => r.ExpiresAtUtc <= DateTime.UtcNow))
+                    {
+                        dbPayment.Order.MarkPaymentFailed();
+                        dbPayment.FailureReason = "Reservation expired before payment completed. Requires refund.";
+                        dbPayment.Status = PaymentStatus.Failed;
+                    }
+                    else
+                    {
+                        dbPayment.Order.MarkPaid();
+                        dbPayment.Status = PaymentStatus.Paid;
+
+                        if (reservations.Any())
+                        {
+                            var menuItems = await _context.MenuItems
+                                .IgnoreQueryFilters()
+                                .Where(m => reservations.Select(r => r.MenuItemId).Contains(m.Id))
+                                .ToListAsync(cancellationToken);
+
+                            foreach (var reservation in reservations)
+                            {
+                                var menuItem = menuItems.FirstOrDefault(m => m.Id == reservation.MenuItemId);
+                                if (menuItem != null && menuItem.StockTrackingEnabled && menuItem.StockQuantity.HasValue)
+                                {
+                                    menuItem.StockQuantity -= reservation.Quantity;
+                                }
+                            }
+
+                            _context.StockReservations.RemoveRange(reservations);
+                        }
                     }
                 }
-            }
-            else
-            {
-                payment.Order.MarkPaymentFailed();
-                payment.FailureReason = webhookEvent.ErrorMessage ?? "Gateway reported transaction failure.";
-                payment.Status = PaymentStatus.Failed;
-            }
+                else
+                {
+                    dbPayment.Order.MarkPaymentFailed();
+                    dbPayment.FailureReason = webhookEvent.ErrorMessage ?? "Gateway reported transaction failure.";
+                    dbPayment.Status = PaymentStatus.Failed;
+                }
 
-            payment.LastModifiedUtc = DateTime.UtcNow;
-            payment.Order.LastModifiedUtc = DateTime.UtcNow;
+                dbPayment.LastModifiedUtc = DateTime.UtcNow;
+                dbPayment.Order.LastModifiedUtc = DateTime.UtcNow;
 
-            await _context.SaveChangesAsync(cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+                if (txn != null) await txn.CommitAsync(cancellationToken);
+
+                payment.Status = dbPayment.Status;
+            });
 
             // SignalR broadcast of authoritative availability for stock-tracked items consumed by this payment
             if (webhookEvent.IsSuccess && payment.Status == PaymentStatus.Paid)
@@ -291,57 +330,101 @@ namespace Tablo.Application.Services
                 throw new DomainException("Payment signature verification failed. Payment could not be confirmed.");
             }
 
-            // Handle inventory: check expiration, decrement stock, and remove reservations
-            var reservations = await _context.StockReservations
-                .IgnoreQueryFilters()
-                .Where(r => r.OrderId == order.Id)
-                .ToListAsync(cancellationToken);
-
-            if (reservations.Any(r => r.ExpiresAtUtc <= DateTime.UtcNow))
+            if (_context is not DbContext efContext)
             {
-                order.MarkPaymentFailed();
-                payment.Status = PaymentStatus.Failed;
-                payment.FailureReason = "Reservation expired before payment completed. Requires refund.";
-                await _context.SaveChangesAsync(cancellationToken);
-                
-                throw new DomainException("Payment arrived after reservation expiration. Payment cannot be accepted and requires a refund.");
+                throw new InvalidOperationException("DbContext is required for transactions.");
             }
 
-            // Mark order as Paid
-            order.MarkPaid();
+            var consumedMenuItemIds = new List<Guid>();
 
-            if (reservations.Any())
+            var strategy = efContext.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
             {
-                var menuItems = await _context.MenuItems
+                efContext.ChangeTracker.Clear();
+                var isRelational = efContext.Database.IsRelational();
+                using var txn = isRelational ? await efContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken) : null;
+
+                var dbOrder = await _context.Orders
                     .IgnoreQueryFilters()
-                    .Where(m => reservations.Select(r => r.MenuItemId).Contains(m.Id))
+                    .FirstOrDefaultAsync(o => o.Id == request.OrderId, cancellationToken);
+
+                var dbPayment = await _context.Payments
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(p => p.TransactionId == request.RazorpayOrderId && p.OrderId == request.OrderId, cancellationToken);
+
+                if (dbOrder == null || dbPayment == null)
+                {
+                    throw new KeyNotFoundException("Order or Payment record not found.");
+                }
+
+                // Handle inventory: check expiration, decrement stock, and remove reservations
+                var reservations = await _context.StockReservations
+                    .IgnoreQueryFilters()
+                    .Where(r => r.OrderId == dbOrder.Id)
                     .ToListAsync(cancellationToken);
 
-                foreach (var reservation in reservations)
+                if (reservations.Any())
                 {
-                    var menuItem = menuItems.FirstOrDefault(m => m.Id == reservation.MenuItemId);
-                    if (menuItem != null && menuItem.StockTrackingEnabled && menuItem.StockQuantity.HasValue)
+                    var distinctMenuItemIds = reservations.Select(r => r.MenuItemId).Distinct().ToList();
+                    if (isRelational)
                     {
-                        menuItem.StockQuantity -= reservation.Quantity;
+                        foreach (var menuItemId in distinctMenuItemIds.OrderBy(id => id))
+                        {
+                            await efContext.Database.ExecuteSqlRawAsync(
+                                "UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {0}",
+                                menuItemId);
+                        }
                     }
                 }
-                
-                _context.StockReservations.RemoveRange(reservations);
-            }
 
-            // Update payment record
-            payment.Status = PaymentStatus.Paid;
-            payment.LastModifiedUtc = DateTime.UtcNow;
+                if (reservations.Any(r => r.ExpiresAtUtc <= DateTime.UtcNow))
+                {
+                    dbOrder.MarkPaymentFailed();
+                    dbPayment.Status = PaymentStatus.Failed;
+                    dbPayment.FailureReason = "Reservation expired before payment completed. Requires refund.";
+                    await _context.SaveChangesAsync(cancellationToken);
+                    if (txn != null) await txn.CommitAsync(cancellationToken);
 
-            await _context.SaveChangesAsync(cancellationToken);
+                    throw new DomainException("Payment arrived after reservation expiration. Payment cannot be accepted and requires a refund.");
+                }
+
+                // Mark order as Paid
+                dbOrder.MarkPaid();
+
+                if (reservations.Any())
+                {
+                    consumedMenuItemIds = reservations.Select(r => r.MenuItemId).Distinct().ToList();
+                    var menuItems = await _context.MenuItems
+                        .IgnoreQueryFilters()
+                        .Where(m => consumedMenuItemIds.Contains(m.Id))
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var reservation in reservations)
+                    {
+                        var menuItem = menuItems.FirstOrDefault(m => m.Id == reservation.MenuItemId);
+                        if (menuItem != null && menuItem.StockTrackingEnabled && menuItem.StockQuantity.HasValue)
+                        {
+                            menuItem.StockQuantity -= reservation.Quantity;
+                        }
+                    }
+
+                    _context.StockReservations.RemoveRange(reservations);
+                }
+
+                // Update payment record
+                dbPayment.Status = PaymentStatus.Paid;
+                dbPayment.LastModifiedUtc = DateTime.UtcNow;
+
+                await _context.SaveChangesAsync(cancellationToken);
+                if (txn != null) await txn.CommitAsync(cancellationToken);
+            });
 
             // Broadcast real-time availability updates for the permanently consumed items
-            if (reservations.Any())
+            if (consumedMenuItemIds.Any())
             {
-                var distinctMenuItemIds = reservations.Select(r => r.MenuItemId).Distinct().ToList();
                 var menuItemsForBroadcast = await _context.MenuItems
                     .IgnoreQueryFilters()
-                    .Where(m => distinctMenuItemIds.Contains(m.Id) && m.StockTrackingEnabled)
+                    .Where(m => consumedMenuItemIds.Contains(m.Id) && m.StockTrackingEnabled)
                     .ToListAsync(cancellationToken);
 
                 foreach (var menuItem in menuItemsForBroadcast)

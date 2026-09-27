@@ -20,5 +20,6 @@ namespace Tablo.Application.Common.Interfaces
         Task<PublicOrderResponse> CreatePublicOrderAsync(CreatePublicOrderRequest request, CancellationToken cancellationToken = default);
         Task<PublicOrderResponse> GetPublicOrderAsync(string publicOrderToken, CancellationToken cancellationToken = default);
         Task<Guid> GetOrderIdByPublicTokenAsync(string publicOrderToken, CancellationToken cancellationToken = default);
+        Task ReleasePublicReservationAsync(string publicOrderToken, CancellationToken cancellationToken = default);
     }
 }
