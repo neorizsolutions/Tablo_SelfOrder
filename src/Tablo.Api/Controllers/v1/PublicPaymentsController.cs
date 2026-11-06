@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Tablo.Api.Common;
+using Tablo.Api.Filters;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Payments;
+using Tablo.Domain.Common;
 
 namespace Tablo.Api.Controllers.v1
 {
@@ -31,6 +33,7 @@ namespace Tablo.Api.Controllers.v1
         /// Never returns the API secret.
         /// </summary>
         [HttpPost("intent")]
+        [RequireRestaurantModule(AppModules.OnlineOrdering)]
         public async Task<ActionResult<ApiResponse<PaymentIntentResponse>>> CreateIntent([FromBody] CreatePaymentIntentRequest request)
         {
             if (request == null)

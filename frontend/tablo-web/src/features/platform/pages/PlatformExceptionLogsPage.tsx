@@ -20,11 +20,7 @@ export const PlatformExceptionLogsPage: React.FC = () => {
 
   const [selectedLog, setSelectedLog] = useState<ExceptionLogResponse | null>(null);
 
-  useEffect(() => {
-    loadLogs();
-  }, [page, correlationId]);
-
-  const loadLogs = async () => {
+  const loadLogs = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -42,7 +38,11 @@ export const PlatformExceptionLogsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, pageSize, correlationId]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,7 +208,7 @@ export const PlatformExceptionLogsPage: React.FC = () => {
                 <div><span className="text-gray-500 font-semibold uppercase text-xs">Request Path:</span> <span className="font-mono ml-2">{selectedLog.requestPath || '-'}</span></div>
                 <div><span className="text-gray-500 font-semibold uppercase text-xs">User ID:</span> <span className="font-mono ml-2">{selectedLog.userId || '-'}</span></div>
                 <div><span className="text-gray-500 font-semibold uppercase text-xs">Role:</span> <span className="font-mono ml-2">{selectedLog.role || '-'}</span></div>
-                <div><span className="text-gray-500 font-semibold uppercase text-xs">Tenant ID:</span> <span className="font-mono ml-2">{selectedLog.restaurantId || '-'}</span></div>
+                <div><span className="text-gray-500 font-semibold uppercase text-xs">Restaurant ID:</span> <span className="font-mono ml-2">{selectedLog.restaurantId || '-'}</span></div>
                 <div><span className="text-gray-500 font-semibold uppercase text-xs">Trace ID:</span> <span className="font-mono ml-2">{selectedLog.traceId || '-'}</span></div>
                 <div><span className="text-gray-500 font-semibold uppercase text-xs">Environment:</span> <span className="font-mono ml-2">{selectedLog.environment || '-'}</span></div>
               </div>
@@ -242,3 +242,4 @@ export const PlatformExceptionLogsPage: React.FC = () => {
     </AppShell>
   );
 };
+

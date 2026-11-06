@@ -13,7 +13,8 @@ import {
   QrCode,
   ListOrdered,
   FileText,
-  Utensils
+  Utensils,
+  Banknote
 } from 'lucide-react';
 import { useNavigate, Navigate } from 'react-router-dom';
 
@@ -119,13 +120,15 @@ export const DashboardPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 bg-gray-50 p-3.5 rounded-xl border border-gray-200 shrink-0">
-            <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
-            <div>
-              <p className="text-xs font-semibold text-gray-900">Backend System Online</p>
-              <p className="text-[10px] text-gray-500 font-mono">v1.0 • Connected</p>
-            </div>
-          </div>
+          {(user?.role === 'PlatformAdmin' || ((user?.enabledModules ?? tenant?.enabledModules)?.includes('CounterBilling') && user?.permissions?.includes('order.create'))) && (
+            <button
+              onClick={() => navigate('/counter-billing')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition shrink-0 cursor-pointer"
+            >
+              <Banknote className="w-4 h-4" />
+              Open Counter Billing
+            </button>
+          )}
         </div>
 
         {/* Restaurant Owner Dashboard */}

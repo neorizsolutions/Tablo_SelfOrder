@@ -7,9 +7,13 @@ import { ProtectedRoute } from './ProtectedRoute';
 import MenuPage from '../../features/customer/MenuPage';
 import CheckoutPage from '../../features/customer/CheckoutPage';
 import PaymentSuccessPage from '../../features/customer/PaymentSuccessPage';
+import DigitalMenuPage from '../../features/customer/DigitalMenuPage';
 
 // Auth Flow
 import { LoginPage } from '../../features/auth/pages/LoginPage';
+
+// Public Overview Flow
+const ProductOverviewPage = React.lazy(() => import('../../features/overview/pages/ProductOverviewPage').then(module => ({ default: module.ProductOverviewPage })));
 
 // Authenticated Staff Flow
 const DashboardPage = React.lazy(() => import('../../features/dashboard/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
@@ -20,11 +24,14 @@ const ReportsDashboardPage = React.lazy(() => import('../../features/dashboard/p
 const RestaurantSettingsPage = React.lazy(() => import('../../features/dashboard/pages/RestaurantSettingsPage').then(module => ({ default: module.RestaurantSettingsPage })));
 const RestaurantProfilePage = React.lazy(() => import('../../features/dashboard/pages/RestaurantProfilePage').then(module => ({ default: module.RestaurantProfilePage })));
 const ScannerPage = React.lazy(() => import('../../features/scanner/ScannerPage').then(module => ({ default: module.ScannerPage })));
+const DigitalMenuManagementPage = React.lazy(() => import('../../features/digital-menu/pages/DigitalMenuManagementPage').then(module => ({ default: module.DigitalMenuManagementPage })));
+const CounterBillingPage = React.lazy(() => import('../../features/counter-billing/pages/CounterBillingPage').then(module => ({ default: module.CounterBillingPage })));
 
 // Platform Admin Flow
 const PlatformDashboardPage = React.lazy(() => import('../../features/platform/pages/PlatformDashboardPage').then(module => ({ default: module.PlatformDashboardPage })));
 const PlatformRestaurantsPage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantsPage').then(module => ({ default: module.PlatformRestaurantsPage })));
 const PlatformRestaurantProfilePage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantProfilePage').then(module => ({ default: module.PlatformRestaurantProfilePage })));
+const PlatformPlansPage = React.lazy(() => import('../../features/platform/pages/PlatformPlansPage').then(module => ({ default: module.PlatformPlansPage })));
 const PlatformOrdersPage = React.lazy(() => import('../../features/platform/pages/PlatformOrdersPage').then(module => ({ default: module.PlatformOrdersPage })));
 const PlatformAuditLogsPage = React.lazy(() => import('../../features/platform/pages/PlatformAuditLogsPage').then(module => ({ default: module.PlatformAuditLogsPage })));
 const PlatformExceptionLogsPage = React.lazy(() => import('../../features/platform/pages/PlatformExceptionLogsPage').then(module => ({ default: module.PlatformExceptionLogsPage })));
@@ -35,50 +42,72 @@ const PageLoader = () => (
   </div>
 );
 
-
 export const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
       <AuthProvider>
         <Suspense fallback={<PageLoader />}>
           <Routes>
+            {/* ── Customer Public Digital Menu Flow ────────────────── */}
+            <Route path="/digital-menu/:qrToken" element={<DigitalMenuPage />} />
+
             {/* ── Customer Public Ordering Flow ──────────────────────── */}
-          <Route path="/menu/:qrToken" element={<MenuPage />} />
-          <Route path="/order/checkout/:qrToken/:publicOrderToken" element={<CheckoutPage />} />
-          {/* Payment success page — end of customer journey */}
-          <Route path="/order/success/:publicOrderToken" element={<PaymentSuccessPage />} />
-          {/* Legacy tracking route redirect → success (in case of bookmarked links) */}
-          <Route path="/order/track/:publicOrderToken" element={<Navigate to="/" replace />} />
+            <Route path="/menu/:qrToken" element={<MenuPage />} />
+            <Route path="/order/checkout/:qrToken/:publicOrderToken" element={<CheckoutPage />} />
+            {/* Payment success page — end of customer journey */}
+            <Route path="/order/success/:publicOrderToken" element={<PaymentSuccessPage />} />
+            {/* Legacy tracking route redirect → success (in case of bookmarked links) */}
+            <Route path="/order/track/:publicOrderToken" element={<Navigate to="/" replace />} />
 
-          {/* ── Public Authentication Flow ───────────────────────── */}
-          <Route path="/login" element={<LoginPage />} />
+            {/* ── Public Product Overview Flow ───────────────────── */}
+            <Route path="/" element={<ProductOverviewPage />} />
 
-          {/* ── Authenticated Application Shell Routes ────────────── */}
-          <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/orders" element={<OrdersListPage />} />
-            <Route path="/scanner" element={<ScannerPage />} />
-            <Route path="/menu" element={<MenuManagementPage />} />
-            <Route path="/stock" element={<StockAvailabilityPage />} />
-            <Route path="/reports" element={<ReportsDashboardPage />} />
-            <Route path="/profile" element={<RestaurantProfilePage />} />
-            <Route path="/settings" element={<RestaurantSettingsPage />} />
-          </Route>
+            {/* ── Public Authentication Flow ───────────────────────── */}
+            <Route path="/login" element={<LoginPage />} />
 
-          {/* ── Platform Admin Routes ─────────────────────────────── */}
-          <Route element={<ProtectedRoute requiredRole="PlatformAdmin" />}>
-            <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
-            <Route path="/platform/restaurants" element={<PlatformRestaurantsPage />} />
-            <Route path="/platform/restaurants/:id" element={<PlatformRestaurantProfilePage />} />
-            <Route path="/platform/orders" element={<PlatformOrdersPage />} />
-            <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
-            <Route path="/platform/exception-logs" element={<PlatformExceptionLogsPage />} />
+            {/* ── Authenticated Application Shell Routes ────────────── */}
+            <Route element={<ProtectedRoute />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/menu" element={<MenuManagementPage />} />
+              <Route path="/profile" element={<RestaurantProfilePage />} />
+              <Route path="/settings" element={<RestaurantSettingsPage />} />
 
-          </Route>
+              {/* Module-gated routes */}
+              <Route element={<ProtectedRoute requiredModule="CounterBilling" requiredPermission="order.create" />}>
+                <Route path="/counter-billing" element={<CounterBillingPage />} />
+              </Route>
 
-          {/* ── Fallback Catch-all Route ─────────────────────────── */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              <Route element={<ProtectedRoute requiredModule="DigitalMenu" />}>
+                <Route path="/digital-menu" element={<DigitalMenuManagementPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute requiredModule="OnlineOrdering" />}>
+                <Route path="/orders" element={<OrdersListPage />} />
+                <Route path="/stock" element={<StockAvailabilityPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute requiredModule="CollectionScanner" />}>
+                <Route path="/scanner" element={<ScannerPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute requiredModule="Reports" />}>
+                <Route path="/reports" element={<ReportsDashboardPage />} />
+              </Route>
+            </Route>
+
+            {/* ── Platform Admin Routes ─────────────────────────────── */}
+            <Route element={<ProtectedRoute requiredRole="PlatformAdmin" />}>
+              <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
+              <Route path="/platform/restaurants" element={<PlatformRestaurantsPage />} />
+              <Route path="/platform/restaurants/:id" element={<PlatformRestaurantProfilePage />} />
+              <Route path="/platform/plans" element={<PlatformPlansPage />} />
+              <Route path="/platform/orders" element={<PlatformOrdersPage />} />
+              <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
+              <Route path="/platform/exception-logs" element={<PlatformExceptionLogsPage />} />
+            </Route>
+
+            {/* ── Fallback Catch-all Route ─────────────────────────── */}
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </Suspense>
       </AuthProvider>

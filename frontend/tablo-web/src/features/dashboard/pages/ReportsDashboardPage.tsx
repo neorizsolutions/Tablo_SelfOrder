@@ -17,7 +17,7 @@ export const ReportsDashboardPage: React.FC = () => {
   const [endDate, setEndDate] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const getDates = (type: string) => {
+  const getDates = React.useCallback((type: string) => {
     const end = new Date();
     const start = new Date();
     switch (type) {
@@ -31,7 +31,7 @@ export const ReportsDashboardPage: React.FC = () => {
       start: start.toISOString().split('T')[0],
       end: end.toISOString().split('T')[0],
     };
-  };
+  }, [startDate, endDate]);
 
   const loadReports = React.useCallback(async () => {
     setLoading(true); setError(null);
@@ -54,7 +54,7 @@ export const ReportsDashboardPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [rangeType, startDate, endDate]);
+  }, [rangeType, getDates]);
 
   const handleExport = async () => {
     setExporting(true);
@@ -102,7 +102,7 @@ export const ReportsDashboardPage: React.FC = () => {
 
     return (
       <div className="relative w-full overflow-x-auto select-none">
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[600px] h-60">
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-150 h-60">
           {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
             const y = padding + ratio * (height - padding * 2);
             const val = maxVal - ratio * maxVal;
@@ -220,6 +220,42 @@ export const ReportsDashboardPage: React.FC = () => {
           </Card>
         </div>
 
+
+        {/* Channel Breakdown: Cash vs Online */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <Card className="border-none shadow-sm bg-linear-to-r from-emerald-50 to-white border border-emerald-100">
+            <CardHeader className="pb-1 px-5 pt-4 flex flex-row items-center justify-between">
+              <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Counter Cash Sales</span>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                {reports?.counterOrdersCount ?? 0} Bills
+              </span>
+            </CardHeader>
+            <CardContent className="px-5 pb-4">
+              <div className="text-2xl font-black text-emerald-950">
+                {loading ? '...' : `₹${(reports?.cashRevenue ?? 0).toFixed(2)}`}
+              </div>
+              <p className="text-xs text-emerald-700 mt-1">Walk-in orders billed at counter</p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-none shadow-sm bg-linear-to-r from-sky-50 to-white border border-sky-100">
+            <CardHeader className="pb-1 px-5 pt-4 flex flex-row items-center justify-between">
+              <span className="text-xs font-bold text-sky-800 uppercase tracking-wider">Online QR Sales</span>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                {reports?.onlineOrdersCount ?? 0} Orders
+              </span>
+            </CardHeader>
+            <CardContent className="px-5 pb-4">
+              <div className="text-2xl font-black text-sky-950">
+                {loading ? '...' : `₹${(reports?.onlineRevenue ?? 0).toFixed(2)}`}
+              </div>
+              <p className="text-xs text-sky-700 mt-1">Customer mobile orders via QR</p>
+
+
+            </CardContent>
+          </Card>
+        </div>
+
         {/* Level 2: Operations Pipeline & Revenue Chart */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
@@ -234,7 +270,7 @@ export const ReportsDashboardPage: React.FC = () => {
             </Card>
           </div>
           <div className="flex flex-col gap-5">
-            <Card className="flex-1 border-none shadow-sm bg-gradient-to-br from-emerald-500 to-emerald-600 text-white">
+            <Card className="flex-1 border-none shadow-sm bg-linear-to-br from-emerald-500 to-emerald-600 text-white">
               <CardHeader className="pb-2">
                 <CardTitle className="text-white text-lg flex items-center"><CheckCircle className="w-5 h-5 mr-2" /> Completed</CardTitle>
                 <CardDescription className="text-emerald-100">Successfully handed over</CardDescription>
@@ -320,3 +356,4 @@ export const ReportsDashboardPage: React.FC = () => {
     </AppShell>
   );
 };
+

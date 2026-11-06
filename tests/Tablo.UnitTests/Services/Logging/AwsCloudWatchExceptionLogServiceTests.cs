@@ -17,7 +17,7 @@ namespace Tablo.UnitTests.Services.Logging
         public async Task GetExceptionLogsAsync_MissingCredentials_ThrowsNotSupportedException()
         {
             // Arrange
-            var inMemorySettings = new Dictionary<string, string> {
+            var inMemorySettings = new Dictionary<string, string?> {
                 {"AWS_LOG_READER_ACCESS_KEY_ID", ""},
                 {"AWS_LOG_READER_SECRET_ACCESS_KEY", ""}
             };

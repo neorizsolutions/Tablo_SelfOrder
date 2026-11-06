@@ -307,6 +307,9 @@ namespace Tablo.Infrastructure.Migrations
                     b.Property<DateTime?>("BillProcessedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("CashierId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Channel")
                         .HasColumnType("integer");
 
@@ -325,6 +328,10 @@ namespace Tablo.Infrastructure.Migrations
 
                     b.Property<int>("FulfillmentType")
                         .HasColumnType("integer");
+
+                    b.Property<string>("IdempotencyPayloadHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("IdempotencyToken")
                         .HasMaxLength(150)
@@ -372,6 +379,8 @@ namespace Tablo.Infrastructure.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CashierId");
 
                     b.HasIndex("PublicOrderToken")
                         .IsUnique();
@@ -455,6 +464,17 @@ namespace Tablo.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<decimal?>("AmountTendered")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("CashierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("ChangeGiven")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -478,6 +498,9 @@ namespace Tablo.Infrastructure.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("RawWebhookData")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
@@ -494,6 +517,8 @@ namespace Tablo.Infrastructure.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CashierId");
 
                     b.HasIndex("OrderId");
 
@@ -611,17 +636,66 @@ namespace Tablo.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("PlanId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("QrToken")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<DateTime?>("SubscriptionEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SubscriptionStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
 
                     b.HasIndex("QrToken")
                         .IsUnique();
 
                     b.ToTable("restaurants", (string)null);
+                });
+
+            modelBuilder.Entity("Tablo.Domain.Entities.RestaurantModule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastModifiedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModuleKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("OverrideState")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("RestaurantId", "ModuleKey")
+                        .IsUnique();
+
+                    b.ToTable("restaurant_modules", (string)null);
                 });
 
             modelBuilder.Entity("Tablo.Domain.Entities.RestaurantSettings", b =>
@@ -803,6 +877,93 @@ namespace Tablo.Infrastructure.Migrations
                     b.ToTable("StockReservations");
                 });
 
+            modelBuilder.Entity("Tablo.Domain.Entities.SubscriptionPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("AnnualPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("INR");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsRecommended")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastModifiedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("SubscriptionPlans");
+                });
+
+            modelBuilder.Entity("Tablo.Domain.Entities.SubscriptionPlanModule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastModifiedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModuleKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "ModuleKey")
+                        .IsUnique();
+
+                    b.ToTable("SubscriptionPlanModules");
+                });
+
             modelBuilder.Entity("Tablo.Domain.Entities.Employee", b =>
                 {
                     b.HasOne("Tablo.Domain.Entities.Restaurant", "Restaurant")
@@ -864,6 +1025,11 @@ namespace Tablo.Infrastructure.Migrations
 
             modelBuilder.Entity("Tablo.Domain.Entities.Order", b =>
                 {
+                    b.HasOne("Tablo.Domain.Entities.Employee", "Cashier")
+                        .WithMany()
+                        .HasForeignKey("CashierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Tablo.Domain.Entities.Restaurant", "Restaurant")
                         .WithMany()
                         .HasForeignKey("RestaurantId")
@@ -874,6 +1040,8 @@ namespace Tablo.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("RestaurantTableId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Cashier");
 
                     b.Navigation("Restaurant");
 
@@ -901,6 +1069,11 @@ namespace Tablo.Infrastructure.Migrations
 
             modelBuilder.Entity("Tablo.Domain.Entities.Payment", b =>
                 {
+                    b.HasOne("Tablo.Domain.Entities.Employee", "Cashier")
+                        .WithMany()
+                        .HasForeignKey("CashierId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Tablo.Domain.Entities.Order", "Order")
                         .WithMany("Payments")
                         .HasForeignKey("OrderId")
@@ -912,6 +1085,8 @@ namespace Tablo.Infrastructure.Migrations
                         .HasForeignKey("RestaurantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Cashier");
 
                     b.Navigation("Order");
 
@@ -932,6 +1107,27 @@ namespace Tablo.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Employee");
+
+                    b.Navigation("Restaurant");
+                });
+
+            modelBuilder.Entity("Tablo.Domain.Entities.Restaurant", b =>
+                {
+                    b.HasOne("Tablo.Domain.Entities.SubscriptionPlan", "Plan")
+                        .WithMany("Restaurants")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("Tablo.Domain.Entities.RestaurantModule", b =>
+                {
+                    b.HasOne("Tablo.Domain.Entities.Restaurant", "Restaurant")
+                        .WithMany("Modules")
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Restaurant");
                 });
@@ -1004,6 +1200,17 @@ namespace Tablo.Infrastructure.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("Tablo.Domain.Entities.SubscriptionPlanModule", b =>
+                {
+                    b.HasOne("Tablo.Domain.Entities.SubscriptionPlan", "Plan")
+                        .WithMany("Modules")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
             modelBuilder.Entity("Tablo.Domain.Entities.Employee", b =>
                 {
                     b.Navigation("RefreshTokens");
@@ -1035,6 +1242,8 @@ namespace Tablo.Infrastructure.Migrations
                 {
                     b.Navigation("Employees");
 
+                    b.Navigation("Modules");
+
                     b.Navigation("Roles");
 
                     b.Navigation("Settings");
@@ -1045,6 +1254,13 @@ namespace Tablo.Infrastructure.Migrations
                     b.Navigation("Employees");
 
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("Tablo.Domain.Entities.SubscriptionPlan", b =>
+                {
+                    b.Navigation("Modules");
+
+                    b.Navigation("Restaurants");
                 });
 #pragma warning restore 612, 618
         }

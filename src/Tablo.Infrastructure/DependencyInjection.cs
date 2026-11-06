@@ -32,6 +32,7 @@ namespace Tablo.Infrastructure
             services.AddScoped<ICurrentTenant, CurrentTenant>();
             services.AddScoped<ICurrentUser, CurrentUser>();
             services.AddTransient<IJwtTokenGenerator, JwtTokenGenerator>();
+            services.AddScoped<IRestaurantEntitlementService, RestaurantEntitlementService>();
 
             // Add Data Protection and Encryption
             var dataProtectionBuilder = services.AddDataProtection()

@@ -36,20 +36,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
     ownerPassword: ''
   });
 
-  useEffect(() => {
-    // Add a small debounce for search query
-    const delayDebounceFn = setTimeout(() => {
-      loadRestaurants();
-    }, 300);
-    return () => clearTimeout(delayDebounceFn);
-  }, [page, pageSize, searchQuery, statusFilter, sortBy, sortDirection]);
-
-  // When filters change, reset to page 1
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, statusFilter, sortBy, sortDirection, pageSize]);
-
-  const loadRestaurants = async () => {
+  const loadRestaurants = React.useCallback(async () => {
     try {
       setLoading(true);
       const isActive = statusFilter === 'ALL' ? undefined : statusFilter === 'ACTIVE';
@@ -66,12 +53,20 @@ export const PlatformRestaurantsPage: React.FC = () => {
         setTotalCount(res.data.totalCount);
         setTotalPages(res.data.totalPages);
       }
-    } catch (err) { console.error(err);
+    } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, pageSize, searchQuery, statusFilter, paymentFilter, sortBy, sortDirection]);
+
+  useEffect(() => {
+    // Add a small debounce for search query
+    const delayDebounceFn = setTimeout(() => {
+      loadRestaurants();
+    }, 300);
+    return () => clearTimeout(delayDebounceFn);
+  }, [loadRestaurants]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,15 +148,15 @@ export const PlatformRestaurantsPage: React.FC = () => {
 
         <Card className="border-gray-100 shadow-sm">
           <CardHeader className="border-b border-gray-50 bg-gray-50/50 pb-4">
-            <CardTitle className="text-sm font-semibold text-gray-800">All Tenants</CardTitle>
+            <CardTitle className="text-sm font-semibold text-gray-800">All Restaurants</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {loading ? (
-              <div className="flex justify-center items-center min-h-[400px]">
+              <div className="flex justify-center items-center min-h-100">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
               </div>
             ) : items.length === 0 ? (
-              <div className="flex flex-col items-center justify-center min-h-[400px] text-center p-8">
+              <div className="flex flex-col items-center justify-center min-h-100 text-center p-8">
                 <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4 border border-gray-100">
                   <Building2 className="w-8 h-8 text-gray-400" />
                 </div>
@@ -185,7 +180,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
                       <tr key={r.id} className="hover:bg-gray-50/50 transition-colors group">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-50 to-emerald-50 flex items-center justify-center text-green-700 font-bold text-sm shrink-0 border border-green-100">
+                            <div className="w-10 h-10 rounded-full bg-linear-to-br from-green-50 to-emerald-50 flex items-center justify-center text-green-700 font-bold text-sm shrink-0 border border-green-100">
                               {r.name.substring(0, 2).toUpperCase()}
                             </div>
                             <div>
@@ -280,7 +275,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
               </button>
               <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
                 <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-green-600" /> Create Restaurant Tenant
+                  <Building2 className="w-5 h-5 text-green-600" /> Add Restaurant
                 </h3>
                 {error && (
                   <div className="bg-red-50 border border-red-200 text-red-600 p-3 rounded-xl text-xs font-semibold text-center">
@@ -334,7 +329,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
                   disabled={saving}
                   className="w-full mt-4"
                 >
-                  {saving ? 'Creating...' : 'Create Tenant'}
+                  {saving ? 'Creating...' : 'Create Restaurant'}
                 </Button>
               </form>
             </div>
@@ -347,3 +342,4 @@ export const PlatformRestaurantsPage: React.FC = () => {
     </AppShell>
   );
 };
+

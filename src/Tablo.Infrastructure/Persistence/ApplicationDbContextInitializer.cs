@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tablo.Domain.Entities;
+using Tablo.Domain.Common;
 using Tablo.Application.Common.Interfaces;
 
 namespace Tablo.Infrastructure.Persistence
@@ -63,7 +64,7 @@ namespace Tablo.Infrastructure.Persistence
             // Seed Permissions
             var permissions = new[]
             {
-                "order.view", "order.accept",
+                "order.view", "order.create", "order.accept",
                 "menu.view", "menu.create", "menu.update", "menu.delete",
                 "table.view", "table.create", "table.update", "table.delete",
                 "employee.view", "employee.create", "employee.update", "employee.delete",
@@ -89,12 +90,13 @@ namespace Tablo.Infrastructure.Persistence
                 ("PlatformAdmin", permissions),
                 ("RestaurantOwner", permissions),
                 ("Manager", new[] {
-                    "order.view", "order.accept",
+                    "order.view", "order.create", "order.accept",
                     "menu.view", "menu.create", "menu.update", "menu.delete",
                     "table.view", "table.create", "table.update", "table.delete",
                     "employee.view", "employee.create",
                     "reports.view"
                 }),
+                ("Cashier", new[] { "order.view", "order.create", "menu.view" }),
                 ("Waiter", new[] { "order.view", "menu.view", "table.view" })
             };
 
@@ -128,6 +130,99 @@ namespace Tablo.Infrastructure.Persistence
                 }
             }
             await _context.SaveChangesAsync();
+
+            // Backfill default modules for all existing restaurants to guarantee zero regression
+            var existingRestaurants = await _context.Restaurants
+                .IgnoreQueryFilters()
+                .Include(r => r.Modules)
+                .ToListAsync();
+
+            foreach (var restaurant in existingRestaurants)
+            {
+                foreach (var moduleKey in AppModules.All)
+                {
+                    if (!restaurant.Modules.Any(m => m.ModuleKey == moduleKey))
+                    {
+                        await _context.RestaurantModules.AddAsync(new RestaurantModule
+                        {
+                            RestaurantId = restaurant.Id,
+                            ModuleKey = moduleKey,
+                            IsEnabled = true
+                        });
+                    }
+                }
+            }
+            await _context.SaveChangesAsync();
+
+            // Seed Default Subscription Plans if none exist
+            var defaultPlans = new[]
+            {
+                new {
+                    Name = "QR Digital Menu",
+                    Slug = "digital-menu",
+                    Description = "Touchless digital menu for dine-in tables with instant menu management and contactless QR codes.",
+                    DisplayOrder = 1,
+                    IsRecommended = false,
+                    AnnualPrice = (decimal?)4999.00m,
+                    Modules = new[] { AppModules.DigitalMenu }
+                },
+                new {
+                    Name = "QR Ordering & Pickup",
+                    Slug = "qr-ordering",
+                    Description = "Self-service mobile ordering and Razorpay online payments with real-time stock control and order collection scanning.",
+                    DisplayOrder = 2,
+                    IsRecommended = true,
+                    AnnualPrice = (decimal?)14999.00m,
+                    Modules = new[] { AppModules.DigitalMenu, AppModules.OnlineOrdering, AppModules.CollectionScanner }
+                },
+                new {
+                    Name = "Complete Hospitality Suite",
+                    Slug = "complete",
+                    Description = "All-in-one restaurant operations: touchless digital menu, mobile QR ordering, rapid counter cashier billing with thermal receipts, and sales reporting.",
+                    DisplayOrder = 3,
+                    IsRecommended = false,
+                    AnnualPrice = (decimal?)24999.00m,
+                    Modules = new[] { AppModules.DigitalMenu, AppModules.OnlineOrdering, AppModules.CollectionScanner, AppModules.CounterBilling, AppModules.Reports }
+                }
+            };
+
+            foreach (var dp in defaultPlans)
+            {
+                var existingPlan = await _context.SubscriptionPlans.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Slug == dp.Slug);
+                if (existingPlan == null)
+                {
+                    var plan = new SubscriptionPlan
+                    {
+                        Name = dp.Name,
+                        Slug = dp.Slug,
+                        Description = dp.Description,
+                        AnnualPrice = dp.AnnualPrice,
+                        Currency = "INR",
+                        IsActive = true,
+                        IsPublic = true,
+                        IsRecommended = dp.IsRecommended,
+                        DisplayOrder = dp.DisplayOrder
+                    };
+                    await _context.SubscriptionPlans.AddAsync(plan);
+                    await _context.SaveChangesAsync();
+
+                    foreach (var mod in dp.Modules)
+                    {
+                        await _context.SubscriptionPlanModules.AddAsync(new SubscriptionPlanModule
+                        {
+                            PlanId = plan.Id,
+                            ModuleKey = mod,
+                            IsEnabled = true
+                        });
+                    }
+                    await _context.SaveChangesAsync();
+                }
+                else if (existingPlan.AnnualPrice == null)
+                {
+                    existingPlan.AnnualPrice = dp.AnnualPrice;
+                    await _context.SaveChangesAsync();
+                }
+            }
         }
 
         public async Task SeedPlatformAdminAsync(string email, string plainTextPassword)
@@ -171,6 +266,18 @@ namespace Tablo.Infrastructure.Persistence
                     QrToken = Guid.NewGuid().ToString("N")
                 };
                 await _context.Restaurants.AddAsync(demoRestaurant);
+                await _context.SaveChangesAsync();
+
+                // Seed Modules for Demo Restaurant
+                foreach (var moduleKey in AppModules.All)
+                {
+                    await _context.RestaurantModules.AddAsync(new RestaurantModule
+                    {
+                        RestaurantId = demoRestaurant.Id,
+                        ModuleKey = moduleKey,
+                        IsEnabled = true
+                    });
+                }
                 await _context.SaveChangesAsync();
 
                 // Seed RestaurantSettings for the demo café (required by GetSettingsAsync)
@@ -249,42 +356,6 @@ namespace Tablo.Infrastructure.Persistence
                     new MenuItemModifier { RestaurantId = demoRestaurant.Id, MenuItemId = shawarma.Id, Name = "Extra Sauce", Price = 10m }
                 );
                 await _context.SaveChangesAsync();
-            }
-            else
-            {
-                // Patch: restaurant already exists — ensure it has settings (idempotent backfill)
-                var existingSettings = await _context.RestaurantSettings
-                    .IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(s => s.RestaurantId == demoRestaurant.Id);
-
-                if (existingSettings == null)
-                {
-                    var backfillSettings = new RestaurantSettings
-                    {
-                        RestaurantId = demoRestaurant.Id,
-                        Currency = "INR",
-                        Timezone = "Asia/Kolkata",
-                        OrderingEnabled = true,
-                        TaxEnabled = true,
-                        TaxRate = 5.00m,
-                        ServiceChargeEnabled = false,
-                        ServiceChargeRate = 0.00m,
-                        PaymentProvider = null,
-                        PaymentApiKey = null,
-                        PaymentApiSecret = null,
-                        PaymentWebhookSecret = null
-                    };
-                    await _context.RestaurantSettings.AddAsync(backfillSettings);
-                    await _context.SaveChangesAsync();
-                }
-                
-                // Patch: ensure existing restaurant has a QrToken
-                if (string.IsNullOrEmpty(demoRestaurant.QrToken))
-                {
-                    demoRestaurant.QrToken = Guid.NewGuid().ToString("N");
-                    _context.Restaurants.Update(demoRestaurant);
-                    await _context.SaveChangesAsync();
-                }
             }
         }
 

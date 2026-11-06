@@ -69,6 +69,10 @@ export interface ReportsSummary {
   inventorySummary: InventorySummary;
   inventoryAlerts: InventoryAlert[];
   hourlyActivity: HourlyActivity[];
+  cashRevenue?: number;
+  onlineRevenue?: number;
+  counterOrdersCount?: number;
+  onlineOrdersCount?: number;
 }
 
 // ── Menu types ─────────────────────────────────────────────────────────────
@@ -155,6 +159,8 @@ export interface RestaurantSettings {
   paymentConfigured: boolean;
   /** The payment provider name (e.g. 'Razorpay'), if configured. */
   paymentProvider: string | null;
+  qrToken?: string;
+  enabledModules?: string[];
 }
 
 // ── Restaurant Profile types ──────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace Tablo.Application.Auth.Queries.GetCurrentUser
@@ -14,6 +14,7 @@ namespace Tablo.Application.Auth.Queries.GetCurrentUser
         Guid? RestaurantId,
         string? RestaurantName,
         string Role,
-        IReadOnlyList<string> Permissions
+        IReadOnlyList<string> Permissions,
+        IReadOnlyList<string> EnabledModules
     );
 }

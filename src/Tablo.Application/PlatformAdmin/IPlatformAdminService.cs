@@ -15,5 +15,17 @@ namespace Tablo.Application.PlatformAdmin
         Task<Tablo.Application.Common.Models.PagedResponse<PlatformOrderResponse>> GetPlatformOrdersAsync(GetPlatformOrdersQuery query, CancellationToken cancellationToken = default);
         Task UpdateOwnerStatusAsync(Guid restaurantId, UpdateOwnerStatusRequest request, CancellationToken cancellationToken = default);
         Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, Tablo.Domain.Enums.AccessStatus status, CancellationToken cancellationToken = default);
+
+        // Subscription Plans Management
+        Task<IReadOnlyList<SubscriptionPlanResponse>> GetPlansAsync(CancellationToken cancellationToken = default);
+        Task<SubscriptionPlanResponse> GetPlanByIdAsync(Guid id, CancellationToken cancellationToken = default);
+        Task<SubscriptionPlanResponse> CreatePlanAsync(CreateSubscriptionPlanRequest request, CancellationToken cancellationToken = default);
+        Task<SubscriptionPlanResponse> UpdatePlanAsync(Guid id, UpdateSubscriptionPlanRequest request, CancellationToken cancellationToken = default);
+        Task TogglePlanStatusAsync(Guid id, bool isActive, CancellationToken cancellationToken = default);
+        Task<RestaurantSubscriptionDetailsDto> GetRestaurantSubscriptionAsync(Guid restaurantId, CancellationToken cancellationToken = default);
+        Task<RestaurantSubscriptionDetailsDto> AssignRestaurantPlanAsync(Guid restaurantId, AssignRestaurantPlanRequest request, CancellationToken cancellationToken = default);
+        Task<PlanImpactSummaryResponse> GetPlanImpactSummaryAsync(Guid planId, IEnumerable<string> proposedModules, CancellationToken cancellationToken = default);
+        Task<int> ApplyPlanChangesToAssignedRestaurantsAsync(Guid planId, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<PublicPlanResponse>> GetPublicPlansAsync(CancellationToken cancellationToken = default);
     }
 }

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Tablo.Application.Common.Interfaces;
+using Tablo.Domain.Common;
 using Tablo.Domain.Entities;
 using Tablo.Domain.Enums;
 using Tablo.Domain.Exceptions;
@@ -17,12 +18,18 @@ namespace Tablo.Application.PlatformAdmin
         private readonly IApplicationDbContext _context;
         private readonly IPasswordHasher _passwordHasher;
         private readonly IAuditLogService _auditLogService;
+        private readonly IRestaurantEntitlementService _entitlementService;
 
-        public PlatformAdminService(IApplicationDbContext context, IPasswordHasher passwordHasher, IAuditLogService auditLogService)
+        public PlatformAdminService(
+            IApplicationDbContext context,
+            IPasswordHasher passwordHasher,
+            IAuditLogService auditLogService,
+            IRestaurantEntitlementService entitlementService)
         {
             _context = context;
             _passwordHasher = passwordHasher;
             _auditLogService = auditLogService;
+            _entitlementService = entitlementService;
         }
 
         public async Task<Tablo.Application.Common.Models.PagedResponse<PlatformRestaurantResponse>> GetRestaurantsAsync(GetPlatformRestaurantsQuery query, CancellationToken cancellationToken = default)
@@ -31,6 +38,7 @@ namespace Tablo.Application.PlatformAdmin
                 .IgnoreQueryFilters()
                 .Include(r => r.Employees)
                 .Include(r => r.Settings)
+                .Include(r => r.Modules)
                 .AsNoTracking();
 
             if (query.IsActive.HasValue)
@@ -103,6 +111,7 @@ namespace Tablo.Application.PlatformAdmin
                 .IgnoreQueryFilters()
                 .Include(r => r.Employees)
                 .Include(r => r.Settings)
+                .Include(r => r.Modules)
                 .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
             if (restaurant == null)
@@ -132,6 +141,25 @@ namespace Tablo.Application.PlatformAdmin
                 IsActive = true
             };
             await _context.Restaurants.AddAsync(restaurant, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // Explicitly provision all standard modules: enable requested modules (or all if not specified)
+            var modulesToEnable = new HashSet<string>(
+                request.EnabledModules != null && request.EnabledModules.Any()
+                    ? request.EnabledModules
+                    : AppModules.All,
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            foreach (var mod in AppModules.All)
+            {
+                await _context.RestaurantModules.AddAsync(new RestaurantModule
+                {
+                    RestaurantId = restaurant.Id,
+                    ModuleKey = mod,
+                    IsEnabled = modulesToEnable.Contains(mod)
+                }, cancellationToken);
+            }
             await _context.SaveChangesAsync(cancellationToken);
 
             var settings = new RestaurantSettings
@@ -173,6 +201,7 @@ namespace Tablo.Application.PlatformAdmin
                 .IgnoreQueryFilters()
                 .Include(r => r.Employees)
                 .Include(r => r.Settings)
+                .Include(r => r.Modules)
                 .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
             if (restaurant == null)
@@ -183,6 +212,11 @@ namespace Tablo.Application.PlatformAdmin
             restaurant.Phone = request.Phone;
             restaurant.Logo = request.Logo;
             restaurant.IsActive = request.IsActive;
+
+            if (request.EnabledModules != null)
+            {
+                await _entitlementService.SetRestaurantModulesAsync(restaurant.Id, request.EnabledModules, cancellationToken);
+            }
 
             await _auditLogService.RecordEventAsync(AuditAction.RestaurantUpdated, restaurant.Id, null, $"Restaurant '{restaurant.Name}' updated", cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
@@ -208,14 +242,15 @@ namespace Tablo.Application.PlatformAdmin
             if (owner.IsActive == request.IsActive) return; // No change
 
             owner.IsActive = request.IsActive;
-            
+            owner.LastModifiedUtc = DateTime.UtcNow;
+
             var action = request.IsActive ? AuditAction.RestaurantActivated : AuditAction.RestaurantDeactivated;
-            await _auditLogService.RecordEventAsync(action, restaurantId, null, $"Owner account status changed to {request.IsActive}", cancellationToken);
-            
+            await _auditLogService.RecordEventAsync(action, restaurantId, null, $"Owner account '{owner.Username}' status changed to {(request.IsActive ? "Active" : "Disabled")}", cancellationToken);
+
             await _context.SaveChangesAsync(cancellationToken);
         }
 
-        public async Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, Tablo.Domain.Enums.AccessStatus status, CancellationToken cancellationToken = default)
+        public async Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, AccessStatus status, CancellationToken cancellationToken = default)
         {
             var restaurant = await _context.Restaurants
                 .IgnoreQueryFilters()
@@ -229,14 +264,13 @@ namespace Tablo.Application.PlatformAdmin
             if (restaurant.AccessStatus == status) return; // No change
 
             restaurant.AccessStatus = status;
+            restaurant.LastModifiedUtc = DateTime.UtcNow;
 
-            var action = status == Tablo.Domain.Enums.AccessStatus.Blocked ? AuditAction.RestaurantAccessBlocked : AuditAction.RestaurantAccessRestored;
-            await _auditLogService.RecordEventAsync(action, restaurantId, null, $"Access status changed to {status}", cancellationToken);
+            var action = status == AccessStatus.Blocked ? AuditAction.RestaurantAccessBlocked : AuditAction.RestaurantAccessRestored;
+            await _auditLogService.RecordEventAsync(action, restaurantId, null, $"Restaurant '{restaurant.Name}' access status changed to {status}", cancellationToken);
 
             await _context.SaveChangesAsync(cancellationToken);
         }
-
-
 
         private static PlatformRestaurantResponse MapToResponse(Restaurant restaurant, Dictionary<Guid, int> itemsCountDict, Dictionary<Guid, int> ordersCountDict)
         {
@@ -246,6 +280,10 @@ namespace Tablo.Application.PlatformAdmin
             bool hasPaymentConfigured = restaurant.Settings != null && 
                                       !string.IsNullOrEmpty(restaurant.Settings.PaymentApiKey) && 
                                       !string.IsNullOrEmpty(restaurant.Settings.PaymentApiSecret);
+
+            var enabledModules = restaurant.Modules != null && restaurant.Modules.Any()
+                ? restaurant.Modules.Where(m => m.IsEnabled).Select(m => m.ModuleKey).ToList()
+                : AppModules.All;
 
             return new PlatformRestaurantResponse(
                 restaurant.Id,
@@ -261,7 +299,8 @@ namespace Tablo.Application.PlatformAdmin
                 hasPaymentConfigured,
                 itemsCountDict.GetValueOrDefault(restaurant.Id, 0),
                 ordersCountDict.GetValueOrDefault(restaurant.Id, 0),
-                restaurant.AccessStatus
+                restaurant.AccessStatus,
+                enabledModules
             );
         }
 
@@ -415,5 +454,271 @@ namespace Tablo.Application.PlatformAdmin
 
             return new Tablo.Application.Common.Models.PagedResponse<PlatformOrderResponse>(items, totalCount, query.Page, query.PageSize);
         }
-    }
+    
+        public async Task<IReadOnlyList<SubscriptionPlanResponse>> GetPlansAsync(CancellationToken cancellationToken = default)
+        {
+            var plans = await _context.SubscriptionPlans
+                .IgnoreQueryFilters()
+                .Include(p => p.Modules)
+                .Include(p => p.Restaurants)
+                .AsNoTracking()
+                .OrderBy(p => p.DisplayOrder)
+                .ThenBy(p => p.Name)
+                .ToListAsync(cancellationToken);
+
+            return plans.Select(p => new SubscriptionPlanResponse(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.Description,
+                p.AnnualPrice,
+                p.Currency,
+                p.IsActive,
+                p.IsPublic,
+                p.IsRecommended,
+                p.DisplayOrder,
+                p.Modules.Where(m => m.IsEnabled).Select(m => m.ModuleKey).ToList(),
+                p.Restaurants.Count,
+                p.CreatedUtc
+            )).ToList();
+        }
+
+        public async Task<SubscriptionPlanResponse> GetPlanByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var plan = await _context.SubscriptionPlans
+                .IgnoreQueryFilters()
+                .Include(p => p.Modules)
+                .Include(p => p.Restaurants)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (plan == null)
+            {
+                throw new DomainException("Subscription plan not found.");
+            }
+
+            return new SubscriptionPlanResponse(
+                plan.Id,
+                plan.Name,
+                plan.Slug,
+                plan.Description,
+                plan.AnnualPrice,
+                plan.Currency,
+                plan.IsActive,
+                plan.IsPublic,
+                plan.IsRecommended,
+                plan.DisplayOrder,
+                plan.Modules.Where(m => m.IsEnabled).Select(m => m.ModuleKey).ToList(),
+                plan.Restaurants.Count,
+                plan.CreatedUtc
+            );
+        }
+
+        public async Task<SubscriptionPlanResponse> CreatePlanAsync(CreateSubscriptionPlanRequest request, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(request.Name))
+            {
+                throw new DomainException("Plan name is required.");
+            }
+
+            var modules = new HashSet<string>(request.IncludedModules ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            if (modules.Contains(AppModules.CollectionScanner) && !modules.Contains(AppModules.OnlineOrdering))
+            {
+                throw new DomainException("Invalid module configuration: Collection Scanner requires Online Ordering to be included.");
+            }
+
+            var baseSlug = System.Text.RegularExpressions.Regex.Replace(request.Name.ToLower().Trim(), @"[^a-z0-9]+", "-").Trim('-');
+            if (string.IsNullOrWhiteSpace(baseSlug)) baseSlug = "plan-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+
+            var slug = baseSlug;
+            int counter = 1;
+            while (await _context.SubscriptionPlans.IgnoreQueryFilters().AnyAsync(p => p.Slug == slug, cancellationToken))
+            {
+                slug = $"{baseSlug}-{counter++}";
+            }
+
+            var plan = new SubscriptionPlan
+            {
+                Name = request.Name.Trim(),
+                Slug = slug,
+                Description = request.Description?.Trim(),
+                AnnualPrice = request.AnnualPrice,
+                Currency = string.IsNullOrWhiteSpace(request.Currency) ? "INR" : request.Currency.Trim().ToUpperInvariant(),
+                IsActive = request.IsActive,
+                IsPublic = request.IsPublic,
+                IsRecommended = request.IsRecommended,
+                DisplayOrder = request.DisplayOrder
+            };
+
+            await _context.SubscriptionPlans.AddAsync(plan, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            foreach (var modKey in AppModules.All)
+            {
+                await _context.SubscriptionPlanModules.AddAsync(new SubscriptionPlanModule
+                {
+                    PlanId = plan.Id,
+                    ModuleKey = modKey,
+                    IsEnabled = modules.Contains(modKey)
+                }, cancellationToken);
+            }
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _auditLogService.RecordEventAsync(
+                AuditAction.PlanCreated,
+                null,
+                null,
+                $"Created subscription plan '{plan.Name}' (Slug: {plan.Slug}) with {modules.Count} modules.",
+                cancellationToken
+            );
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return await GetPlanByIdAsync(plan.Id, cancellationToken);
+        }
+
+        public async Task<SubscriptionPlanResponse> UpdatePlanAsync(Guid id, UpdateSubscriptionPlanRequest request, CancellationToken cancellationToken = default)
+        {
+            var plan = await _context.SubscriptionPlans
+                .IgnoreQueryFilters()
+                .Include(p => p.Modules)
+                .Include(p => p.Restaurants)
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (plan == null)
+            {
+                throw new DomainException("Subscription plan not found.");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Name))
+            {
+                throw new DomainException("Plan name is required.");
+            }
+
+            var modules = new HashSet<string>(request.IncludedModules ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            if (modules.Contains(AppModules.CollectionScanner) && !modules.Contains(AppModules.OnlineOrdering))
+            {
+                throw new DomainException("Invalid module configuration: Collection Scanner requires Online Ordering to be included.");
+            }
+
+            plan.Name = request.Name.Trim();
+            plan.Description = request.Description?.Trim();
+            plan.AnnualPrice = request.AnnualPrice;
+            plan.Currency = string.IsNullOrWhiteSpace(request.Currency) ? "INR" : request.Currency.Trim().ToUpperInvariant();
+            plan.IsActive = request.IsActive;
+            plan.IsPublic = request.IsPublic;
+            plan.IsRecommended = request.IsRecommended;
+            plan.DisplayOrder = request.DisplayOrder;
+            plan.LastModifiedUtc = DateTime.UtcNow;
+
+            var existingMap = plan.Modules.ToDictionary(m => m.ModuleKey, StringComparer.OrdinalIgnoreCase);
+            foreach (var modKey in AppModules.All)
+            {
+                var shouldEnable = modules.Contains(modKey);
+                if (existingMap.TryGetValue(modKey, out var existingModule))
+                {
+                    existingModule.IsEnabled = shouldEnable;
+                }
+                else
+                {
+                    await _context.SubscriptionPlanModules.AddAsync(new SubscriptionPlanModule
+                    {
+                        PlanId = plan.Id,
+                        ModuleKey = modKey,
+                        IsEnabled = shouldEnable
+                    }, cancellationToken);
+                }
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _auditLogService.RecordEventAsync(
+                AuditAction.PlanUpdated,
+                null,
+                null,
+                $"Updated subscription plan '{plan.Name}' (ID: {plan.Id}).",
+                cancellationToken
+            );
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return await GetPlanByIdAsync(plan.Id, cancellationToken);
+        }
+
+        public async Task TogglePlanStatusAsync(Guid id, bool isActive, CancellationToken cancellationToken = default)
+        {
+            var plan = await _context.SubscriptionPlans
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+            if (plan == null)
+            {
+                throw new DomainException("Subscription plan not found.");
+            }
+
+            plan.IsActive = isActive;
+            plan.LastModifiedUtc = DateTime.UtcNow;
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await _auditLogService.RecordEventAsync(
+                AuditAction.PlanStatusChanged,
+                null,
+                null,
+                $"Plan '{plan.Name}' status changed to {(isActive ? "Active" : "Archived/Inactive")}.",
+                cancellationToken
+            );
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task<RestaurantSubscriptionDetailsDto> GetRestaurantSubscriptionAsync(Guid restaurantId, CancellationToken cancellationToken = default)
+        {
+            return await _entitlementService.GetRestaurantSubscriptionDetailsAsync(restaurantId, cancellationToken);
+        }
+
+        public async Task<RestaurantSubscriptionDetailsDto> AssignRestaurantPlanAsync(Guid restaurantId, AssignRestaurantPlanRequest request, CancellationToken cancellationToken = default)
+        {
+            await _entitlementService.AssignPlanAndOverridesAsync(
+                restaurantId,
+                request.PlanId,
+                request.SubscriptionStartUtc,
+                request.SubscriptionEndUtc,
+                request.ModuleOverrides,
+                cancellationToken
+            );
+
+            return await _entitlementService.GetRestaurantSubscriptionDetailsAsync(restaurantId, cancellationToken);
+        }
+
+        public async Task<PlanImpactSummaryResponse> GetPlanImpactSummaryAsync(Guid planId, IEnumerable<string> proposedModules, CancellationToken cancellationToken = default)
+        {
+            return await _entitlementService.GetPlanImpactSummaryAsync(planId, proposedModules, cancellationToken);
+        }
+
+        public async Task<int> ApplyPlanChangesToAssignedRestaurantsAsync(Guid planId, CancellationToken cancellationToken = default)
+        {
+            return await _entitlementService.ApplyPlanChangesToAssignedRestaurantsAsync(planId, cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<PublicPlanResponse>> GetPublicPlansAsync(CancellationToken cancellationToken = default)
+        {
+            var plans = await _context.SubscriptionPlans
+                .IgnoreQueryFilters()
+                .Include(p => p.Modules)
+                .AsNoTracking()
+                .Where(p => p.IsActive && p.IsPublic)
+                .OrderBy(p => p.DisplayOrder)
+                .ThenBy(p => p.Name)
+                .ToListAsync(cancellationToken);
+
+            return plans.Select(p => new PublicPlanResponse(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.Description,
+                p.AnnualPrice,
+                p.Currency,
+                p.IsRecommended,
+                p.DisplayOrder,
+                p.Modules.Where(m => m.IsEnabled).Select(m => m.ModuleKey).ToList()
+            )).ToList();
+        }
+}
 }

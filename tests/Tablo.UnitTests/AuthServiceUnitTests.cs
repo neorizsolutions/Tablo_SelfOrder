@@ -541,7 +541,7 @@ namespace Tablo.UnitTests
 
     public class FakeEncryptionService : IEncryptionService
     {
-        public string Encrypt(string plainText) => plainText;
-        public string Decrypt(string cipherText) => cipherText;
+        public string? Encrypt(string? plainText) => plainText;
+        public string? Decrypt(string? cipherText) => cipherText;
     }
 }

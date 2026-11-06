@@ -7,12 +7,15 @@ using Microsoft.AspNetCore.RateLimiting;
 using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Menu;
+using Tablo.Api.Filters;
+using Tablo.Domain.Common;
 
 namespace Tablo.Api.Controllers.v1
 {
     [ApiVersion("1.0")]
     [AllowAnonymous]
     [EnableRateLimiting("PublicEndpoint")]
+    [RequireRestaurantModule(AppModules.OnlineOrdering)]
     [Route("api/v{version:apiVersion}/public/menu")]
     public class PublicMenuController : ApiControllerBase
     {

@@ -13,6 +13,7 @@ using Tablo.Application.Auth.Commands.RegisterOwner;
 using Tablo.Application.Auth.Queries.GetCurrentUser;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Common.Settings;
+using Tablo.Domain.Common;
 using Tablo.Domain.Entities;
 using Tablo.Domain.Exceptions;
 
@@ -25,19 +26,22 @@ namespace Tablo.Application.Services
         private readonly IJwtTokenGenerator _jwtTokenGenerator;
         private readonly JwtSettings _jwtSettings;
         private readonly ICurrentUser _currentUser;
+        private readonly IRestaurantEntitlementService? _entitlementService;
 
         public AuthService(
             IApplicationDbContext context,
             IPasswordHasher passwordHasher,
             IJwtTokenGenerator jwtTokenGenerator,
             IOptions<JwtSettings> jwtSettings,
-            ICurrentUser currentUser)
+            ICurrentUser currentUser,
+            IRestaurantEntitlementService? entitlementService = null)
         {
             _context = context;
             _passwordHasher = passwordHasher;
             _jwtTokenGenerator = jwtTokenGenerator;
             _jwtSettings = jwtSettings.Value;
             _currentUser = currentUser;
+            _entitlementService = entitlementService;
         }
 
         public async Task<LoginResponse> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default)
@@ -116,6 +120,18 @@ namespace Tablo.Application.Services
                 QrToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLower()
             };
             await _context.Restaurants.AddAsync(restaurant, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // Provision all default modules for self-registered restaurant
+            foreach (var mod in AppModules.All)
+            {
+                await _context.RestaurantModules.AddAsync(new RestaurantModule
+                {
+                    RestaurantId = restaurant.Id,
+                    ModuleKey = mod,
+                    IsEnabled = true
+                }, cancellationToken);
+            }
             await _context.SaveChangesAsync(cancellationToken);
 
             // Provision default RestaurantSettings
@@ -303,6 +319,10 @@ namespace Tablo.Application.Services
                 .OrderBy(p => p)
                 .ToList();
 
+            var enabledModules = employee.RestaurantId.HasValue && _entitlementService != null
+                ? await _entitlementService.GetEnabledModulesAsync(employee.RestaurantId.Value, cancellationToken)
+                : AppModules.All;
+
             return new MeResponse(
                 UserId: employee.Id,
                 Name: employee.Username,
@@ -310,7 +330,8 @@ namespace Tablo.Application.Services
                 RestaurantId: employee.RestaurantId,
                 RestaurantName: employee.Restaurant?.Name,
                 Role: employee.Role.Name,
-                Permissions: permissions
+                Permissions: permissions,
+                EnabledModules: enabledModules
             );
         }
     }

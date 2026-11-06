@@ -18,7 +18,11 @@ namespace Tablo.Application.Reports
         IEnumerable<OrderStatusDistributionDto> OrderStatusDistribution,
         InventorySummaryDto InventorySummary,
         IEnumerable<InventoryAlertDto> InventoryAlerts,
-        IEnumerable<HourlyActivityDto> HourlyActivity
+        IEnumerable<HourlyActivityDto> HourlyActivity,
+        decimal CashRevenue = 0,
+        decimal OnlineRevenue = 0,
+        int CounterOrdersCount = 0,
+        int OnlineOrdersCount = 0
     );
 
     public record PopularItemDto(

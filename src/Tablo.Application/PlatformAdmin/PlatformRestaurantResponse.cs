@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Tablo.Application.PlatformAdmin
 {
@@ -16,6 +17,7 @@ namespace Tablo.Application.PlatformAdmin
         bool HasPaymentConfigured,
         int MenuItemsCount,
         int OrdersCount,
-        Tablo.Domain.Enums.AccessStatus AccessStatus
+        Tablo.Domain.Enums.AccessStatus AccessStatus,
+        IReadOnlyList<string> EnabledModules
     );
 }

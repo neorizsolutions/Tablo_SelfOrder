@@ -15,12 +15,18 @@ namespace Tablo.Application.Services
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
         private readonly IStorageService _storageService;
+        private readonly IRestaurantEntitlementService _entitlementService;
 
-        public RestaurantService(IApplicationDbContext context, ICurrentTenant currentTenant, IStorageService storageService)
+        public RestaurantService(
+            IApplicationDbContext context,
+            ICurrentTenant currentTenant,
+            IStorageService storageService,
+            IRestaurantEntitlementService entitlementService)
         {
             _context = context;
             _currentTenant = currentTenant;
             _storageService = storageService;
+            _entitlementService = entitlementService;
         }
 
         private Guid GetRequiredTenantId()
@@ -93,8 +99,6 @@ namespace Tablo.Application.Services
         {
             var tenantId = GetRequiredTenantId();
             
-            // EF global query filters automatically restrict settings to the current tenant,
-            // but we explicitly query with FirstOrDefaultAsync on the current tenant ID for safety.
             var settings = await _context.RestaurantSettings
                 .Include(s => s.Restaurant)
                 .FirstOrDefaultAsync(s => s.RestaurantId == tenantId, cancellationToken);
@@ -103,6 +107,8 @@ namespace Tablo.Application.Services
             {
                 throw new KeyNotFoundException("Restaurant settings not found.");
             }
+
+            var enabledModules = await _entitlementService.GetEnabledModulesAsync(settings.RestaurantId, cancellationToken);
 
             return new RestaurantSettingsResponse(
                 settings.Id,
@@ -115,9 +121,9 @@ namespace Tablo.Application.Services
                 settings.ServiceChargeEnabled,
                 settings.ServiceChargeRate,
                 settings.Restaurant?.QrToken ?? string.Empty,
-                // PaymentConfigured: true if API key + secret are set (never return actual secrets)
                 PaymentConfigured: !string.IsNullOrWhiteSpace(settings.PaymentApiKey) && !string.IsNullOrWhiteSpace(settings.PaymentApiSecret),
-                PaymentProvider: settings.PaymentProvider
+                PaymentProvider: settings.PaymentProvider,
+                EnabledModules: enabledModules
             );
         }
 
@@ -155,6 +161,8 @@ namespace Tablo.Application.Services
 
             await _context.SaveChangesAsync(cancellationToken);
 
+            var enabledModules = await _entitlementService.GetEnabledModulesAsync(settings.RestaurantId, cancellationToken);
+
             return new RestaurantSettingsResponse(
                 settings.Id,
                 settings.RestaurantId,
@@ -167,7 +175,8 @@ namespace Tablo.Application.Services
                 settings.ServiceChargeRate,
                 settings.Restaurant?.QrToken ?? string.Empty,
                 PaymentConfigured: !string.IsNullOrWhiteSpace(settings.PaymentApiKey) && !string.IsNullOrWhiteSpace(settings.PaymentApiSecret),
-                PaymentProvider: settings.PaymentProvider
+                PaymentProvider: settings.PaymentProvider,
+                EnabledModules: enabledModules
             );
         }
 

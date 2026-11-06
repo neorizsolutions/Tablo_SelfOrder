@@ -17,17 +17,20 @@ namespace Tablo.Application.Services
         private readonly ICurrentTenant _currentTenant;
         private readonly IPaymentProviderFactory _providerFactory;
         private readonly IInventoryNotifier _inventoryNotifier;
+        private readonly IRestaurantEntitlementService? _entitlementService;
 
         public PaymentService(
             IApplicationDbContext context, 
             ICurrentTenant currentTenant,
             IPaymentProviderFactory providerFactory,
-            IInventoryNotifier inventoryNotifier)
+            IInventoryNotifier inventoryNotifier,
+            IRestaurantEntitlementService? entitlementService = null)
         {
             _context = context;
             _currentTenant = currentTenant;
             _providerFactory = providerFactory;
             _inventoryNotifier = inventoryNotifier;
+            _entitlementService = entitlementService;
         }
 
         private Guid GetRequiredTenantId()
@@ -48,6 +51,15 @@ namespace Tablo.Application.Services
             if (order == null)
             {
                 throw new KeyNotFoundException("Order not found.");
+            }
+
+            if (_entitlementService != null)
+            {
+                var hasOrdering = await _entitlementService.HasModuleAsync(order.RestaurantId, Tablo.Domain.Common.AppModules.OnlineOrdering, cancellationToken);
+                if (!hasOrdering)
+                {
+                    throw new DomainException("Online ordering is not enabled for this restaurant.");
+                }
             }
 
             if (order.PaymentStatus == PaymentStatus.Paid)
@@ -266,6 +278,15 @@ namespace Tablo.Application.Services
             if (order == null)
             {
                 throw new KeyNotFoundException("Order not found.");
+            }
+
+            if (_entitlementService != null)
+            {
+                var hasOrdering = await _entitlementService.HasModuleAsync(order.RestaurantId, Tablo.Domain.Common.AppModules.OnlineOrdering, cancellationToken);
+                if (!hasOrdering)
+                {
+                    throw new DomainException("Online ordering is not enabled for this restaurant.");
+                }
             }
 
             // IDEMPOTENCY: if already paid, load payment separately and return success

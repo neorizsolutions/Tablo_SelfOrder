@@ -45,6 +45,7 @@ namespace Tablo.Application.Services
                 {
                     o.Status,
                     o.PaymentStatus,
+                    o.Channel,
                     o.Total,
                     o.CreatedUtc,
                     Items = o.Items.Select(i => new 
@@ -66,6 +67,10 @@ namespace Tablo.Application.Services
             
             var totalRevenue = validOrders.Sum(o => o.Total);
             var averageOrderValue = validOrders.Count > 0 ? totalRevenue / validOrders.Count : 0;
+
+            // Order counts derive strictly from order channel
+            var counterOrdersCount = validOrders.Count(o => o.Channel == Tablo.Domain.Enums.OrderChannel.Counter);
+            var onlineOrdersCount = validOrders.Count(o => o.Channel != Tablo.Domain.Enums.OrderChannel.Counter);
             
             var allValidItems = validOrders.SelectMany(o => o.Items).ToList();
             var totalItemsSold = allValidItems.Sum(i => i.Quantity);
@@ -114,7 +119,7 @@ namespace Tablo.Application.Services
                 .OrderBy(h => h.HourOfDay)
                 .ToList();
 
-            // Payment Summary
+            // Payment Summary: group by recorded successful payment gateway/method
             var paymentSummary = await _context.Payments
                 .Where(p => p.RestaurantId == tenantId && p.CreatedUtc >= startUtc && p.CreatedUtc <= endUtc && p.Status == PaymentStatus.Paid)
                 .GroupBy(p => string.IsNullOrWhiteSpace(p.Gateway) ? "Razorpay" : p.Gateway)
@@ -124,6 +129,25 @@ namespace Tablo.Application.Services
                     g.Count()
                 ))
                 .ToListAsync(cancellationToken);
+
+            // Cash vs Online revenue derives strictly from recorded successful payment method
+            decimal cashRevenue;
+            decimal onlineRevenue;
+            if (paymentSummary.Any())
+            {
+                cashRevenue = paymentSummary
+                    .Where(p => string.Equals(p.Gateway, "Cash", StringComparison.OrdinalIgnoreCase))
+                    .Sum(p => p.TotalAmount);
+                onlineRevenue = paymentSummary
+                    .Where(p => !string.Equals(p.Gateway, "Cash", StringComparison.OrdinalIgnoreCase))
+                    .Sum(p => p.TotalAmount);
+            }
+            else
+            {
+                // Fallback for mock environments / legacy records without Payment entities
+                cashRevenue = validOrders.Where(o => o.Channel == Tablo.Domain.Enums.OrderChannel.Counter).Sum(o => o.Total);
+                onlineRevenue = validOrders.Where(o => o.Channel != Tablo.Domain.Enums.OrderChannel.Counter).Sum(o => o.Total);
+            }
 
             // Daily Sales
             var dailySales = validOrders
@@ -176,7 +200,11 @@ namespace Tablo.Application.Services
                 OrderStatusDistribution: statusDistribution,
                 InventorySummary: inventorySummary,
                 InventoryAlerts: inventoryAlerts,
-                HourlyActivity: hourlyActivity
+                HourlyActivity: hourlyActivity,
+                CashRevenue: cashRevenue,
+                OnlineRevenue: onlineRevenue,
+                CounterOrdersCount: counterOrdersCount,
+                OnlineOrdersCount: onlineOrdersCount
             );
         }
         public async Task<byte[]> ExportReportsExcelAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default)
@@ -197,6 +225,7 @@ namespace Tablo.Application.Services
                     o.Tax,
                     o.Total,
                     o.PaymentStatus,
+                    o.Channel,
                     o.Status,
                     Items = o.Items.Select(i => new { i.Quantity, i.ItemName }).ToList()
                 })
@@ -214,6 +243,7 @@ namespace Tablo.Application.Services
             worksheet.Cell(1, 6).Value = "Total";
             worksheet.Cell(1, 7).Value = "Payment Status";
             worksheet.Cell(1, 8).Value = "Collection Status";
+            worksheet.Cell(1, 9).Value = "Channel";
 
             // Format headers
             var headerRow = worksheet.Row(1);
@@ -236,6 +266,7 @@ namespace Tablo.Application.Services
                 worksheet.Cell(row, 6).Style.NumberFormat.Format = "₹#,##0.00";
                 worksheet.Cell(row, 7).Value = order.PaymentStatus.ToString();
                 worksheet.Cell(row, 8).Value = order.Status.ToString();
+                worksheet.Cell(row, 9).Value = order.Channel.ToString();
                 row++;
             }
 

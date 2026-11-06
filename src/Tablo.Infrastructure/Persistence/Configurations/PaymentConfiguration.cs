@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Tablo.Domain.Entities;
 
@@ -22,6 +22,12 @@ namespace Tablo.Infrastructure.Persistence.Configurations
             builder.Property(p => p.Amount)
                 .HasPrecision(18, 2)
                 .IsRequired();
+
+            builder.Property(p => p.AmountTendered)
+                .HasPrecision(18, 2);
+
+            builder.Property(p => p.ChangeGiven)
+                .HasPrecision(18, 2);
 
             builder.Property(p => p.Currency)
                 .IsRequired()
@@ -47,6 +53,12 @@ namespace Tablo.Infrastructure.Persistence.Configurations
                 .WithMany(o => o.Payments)
                 .HasForeignKey(p => p.OrderId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            builder.HasOne(p => p.Cashier)
+                .WithMany()
+                .HasForeignKey(p => p.CashierId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
 
             builder.HasOne(p => p.Restaurant)
                 .WithMany()

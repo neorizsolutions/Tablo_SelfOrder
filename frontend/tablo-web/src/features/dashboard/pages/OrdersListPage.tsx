@@ -35,7 +35,7 @@ export const OrdersListPage: React.FC = () => {
     }).replace(',', ',');
   };
 
-  const loadOrders = async (currentPage: number = page) => {
+  const loadOrders = React.useCallback(async (currentPage: number = page) => {
     setLoading(true);
     setError(null);
     try {
@@ -78,11 +78,11 @@ export const OrdersListPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, user, pageSize]);
 
   useEffect(() => {
     loadOrders(1);
-  }, []);
+  }, [loadOrders]);
 
   const filteredOrders = (orders || []).filter(order => {
     const matchesStatus = filterStatus === 'ALL' || order.status === filterStatus;
@@ -405,3 +405,4 @@ export const OrdersListPage: React.FC = () => {
     </AppShell>
   );
 };
+
