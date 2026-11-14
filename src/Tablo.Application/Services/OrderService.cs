@@ -21,13 +21,15 @@ namespace Tablo.Application.Services
         private readonly ICurrentTenant _currentTenant;
         private readonly IInventoryNotifier _inventoryNotifier;
         private readonly IStorageService _storageService;
+        private readonly IRestaurantEntitlementService? _entitlementService;
 
-        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant, IInventoryNotifier inventoryNotifier, IStorageService storageService)
+        public OrderService(IApplicationDbContext context, ICurrentTenant currentTenant, IInventoryNotifier inventoryNotifier, IStorageService storageService, IRestaurantEntitlementService? entitlementService = null)
         {
             _context = context;
             _currentTenant = currentTenant;
             _inventoryNotifier = inventoryNotifier;
             _storageService = storageService;
+            _entitlementService = entitlementService;
         }
 
         private Guid GetRequiredTenantId()
@@ -484,7 +486,7 @@ namespace Tablo.Application.Services
                     throw new DomainException("This restaurant is currently not accepting online orders.");
                 }
 
-                if (restaurant.AccessStatus == Tablo.Domain.Enums.AccessStatus.Blocked)
+                if (restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)
                 {
                     throw new DomainException("Ordering Currently Unavailable");
                 }
@@ -492,6 +494,15 @@ namespace Tablo.Application.Services
                 restaurantId = restaurant.Id;
                 restaurantName = restaurant.Name;
                 orderingEnabled = restaurant.Settings?.OrderingEnabled == true;
+
+                if (_entitlementService != null)
+                {
+                    var hasOrdering = await _entitlementService.HasModuleAsync(restaurantId, Tablo.Domain.Common.AppModules.OnlineOrdering, cancellationToken);
+                    if (!hasOrdering)
+                    {
+                        throw new DomainException("Online ordering is not enabled for this restaurant.");
+                    }
+                }
             }
             else
             {
@@ -512,7 +523,7 @@ namespace Tablo.Application.Services
                     throw new DomainException("This restaurant is currently not accepting online orders.");
                 }
 
-                if (table.Restaurant.AccessStatus == Tablo.Domain.Enums.AccessStatus.Blocked)
+                if (table.Restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)
                 {
                     throw new DomainException("Ordering Currently Unavailable");
                 }

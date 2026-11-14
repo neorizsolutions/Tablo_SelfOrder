@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Menu, ChevronDown, LogOut, Building2, ShieldCheck } from 'lucide-react';
+import { Menu, ChevronDown, LogOut, Building2 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
@@ -79,13 +79,6 @@ export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMob
                       {tenant.name}
                     </span>
                   )}
-                </div>
-              </div>
-
-              <div className="px-2 py-1">
-                <div className="px-3 py-2 text-xs text-gray-500 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-green-500" />
-                  <span>Authenticated Session</span>
                 </div>
               </div>
 

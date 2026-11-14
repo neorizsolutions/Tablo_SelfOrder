@@ -13,7 +13,10 @@ namespace Tablo.Application.PlatformAdmin
         int TotalOrders,
         decimal TotalRevenue,
         IEnumerable<PlatformDashboardRestaurantDto> RecentRestaurants,
-        IEnumerable<PlatformDashboardOrderDto> RecentOrders
+        IEnumerable<PlatformDashboardOrderDto> RecentOrders,
+        int BlockedRestaurants = 0,
+        int ExpiringSoonSubscriptions = 0,
+        int ExpiredSubscriptions = 0
     );
 
     public record PlatformDashboardRestaurantDto(

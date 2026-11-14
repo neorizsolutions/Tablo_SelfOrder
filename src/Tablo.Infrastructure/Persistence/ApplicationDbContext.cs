@@ -40,13 +40,14 @@ namespace Tablo.Infrastructure.Persistence
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<StockReservation> StockReservations => Set<StockReservation>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
-        
-        
+        public DbSet<RestaurantModule> RestaurantModules => Set<RestaurantModule>();
+        public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
+        public DbSet<SubscriptionPlanModule> SubscriptionPlanModules => Set<SubscriptionPlanModule>();
+
         public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
-
 
             // Apply Encryption to RestaurantSettings Secrets
             modelBuilder.Entity<RestaurantSettings>()
@@ -100,6 +101,7 @@ namespace Tablo.Infrastructure.Persistence
             modelBuilder.Entity<Order>().HasQueryFilter(o => !_currentTenant.IsTenantSet || o.RestaurantId == _currentTenant.Id);
             modelBuilder.Entity<OrderItem>().HasQueryFilter(oi => !_currentTenant.IsTenantSet || oi.RestaurantId == _currentTenant.Id);
             modelBuilder.Entity<Payment>().HasQueryFilter(p => !_currentTenant.IsTenantSet || p.RestaurantId == _currentTenant.Id);
+            modelBuilder.Entity<RestaurantModule>().HasQueryFilter(m => !_currentTenant.IsTenantSet || m.RestaurantId == _currentTenant.Id);
         }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

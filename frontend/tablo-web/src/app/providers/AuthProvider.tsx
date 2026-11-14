@@ -36,7 +36,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.succeeded && res.data) {
         setUser(res.data);
         if (res.data.restaurantId && res.data.restaurantName) {
-          setTenant({ id: res.data.restaurantId, name: res.data.restaurantName });
+          setTenant({
+            id: res.data.restaurantId,
+            name: res.data.restaurantName,
+            enabledModules: res.data.enabledModules,
+          });
         }
       } else {
         authStorage.clearTokens();
@@ -73,7 +77,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (meRes.succeeded && meRes.data) {
           setUser(meRes.data);
           if (meRes.data.restaurantId && meRes.data.restaurantName) {
-            setTenant({ id: meRes.data.restaurantId, name: meRes.data.restaurantName });
+            setTenant({
+              id: meRes.data.restaurantId,
+              name: meRes.data.restaurantName,
+              enabledModules: meRes.data.enabledModules,
+            });
           }
         } else if (res.data.user) {
           // Fallback if /me takes extra time
@@ -123,7 +131,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (meRes.succeeded && meRes.data) {
           setUser(meRes.data);
           if (meRes.data.restaurantId && meRes.data.restaurantName) {
-            setTenant({ id: meRes.data.restaurantId, name: meRes.data.restaurantName });
+            setTenant({
+              id: meRes.data.restaurantId,
+              name: meRes.data.restaurantName,
+              enabledModules: meRes.data.enabledModules,
+            });
           }
         } else if (res.data.user) {
           setUser({
@@ -168,16 +180,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearError = () => setError(null);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     if (!authStorage.getAccessToken()) return;
-    const res = await authApi.getCurrentUser();
-    if (res.succeeded && res.data) {
-      setUser(res.data);
-      if (res.data.restaurantId && res.data.restaurantName) {
-        setTenant({ id: res.data.restaurantId, name: res.data.restaurantName });
+    try {
+      const res = await authApi.getCurrentUser();
+      if (res.succeeded && res.data) {
+        setUser(res.data);
+        if (res.data.restaurantId && res.data.restaurantName) {
+          setTenant({
+            id: res.data.restaurantId,
+            name: res.data.restaurantName,
+            enabledModules: res.data.enabledModules,
+          });
+        }
       }
+    } catch {
+      // Best-effort session sync
     }
-  };
+  }, []);
+
+  // Propagate module and entitlement changes to active sessions automatically
+  useEffect(() => {
+    if (!user) return;
+    const interval = setInterval(() => {
+      refreshUser();
+    }, 60000);
+
+    const onFocus = () => {
+      refreshUser();
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user, refreshUser]);
 
   return (
     <AuthContext.Provider

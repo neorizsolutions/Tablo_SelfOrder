@@ -6,14 +6,15 @@ using Microsoft.AspNetCore.Mvc;
 using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Reports;
-
 using Tablo.Api.Filters;
+using Tablo.Domain.Common;
 
 namespace Tablo.Api.Controllers.v1
 {
     [ApiVersion("1.0")]
     [Authorize]
     [RequireActiveRestaurant]
+    [RequireRestaurantModule(AppModules.Reports)]
     [Route("api/v{version:apiVersion}/reports")]
     public class ReportsController : ApiControllerBase
     {
@@ -36,6 +37,7 @@ namespace Tablo.Api.Controllers.v1
             var result = await _reportsService.GetReportsSummaryAsync(start, end);
             return Ok(ApiResponse<ReportsSummaryResponse>.Success(result, "Reports summary retrieved successfully."));
         }
+
         [HttpGet("export")]
         [RequirePermission("reports.view")]
         public async Task<IActionResult> Export(

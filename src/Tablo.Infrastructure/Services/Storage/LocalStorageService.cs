@@ -33,7 +33,7 @@ namespace Tablo.Infrastructure.Services.Storage
             var fullPath = Path.Combine(_localPath, normalizedKey);
             var directory = Path.GetDirectoryName(fullPath);
 
-            if (!Directory.Exists(directory))
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
             {
                 Directory.CreateDirectory(directory);
             }

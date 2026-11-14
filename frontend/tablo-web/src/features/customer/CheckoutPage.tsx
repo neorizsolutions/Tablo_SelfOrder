@@ -241,7 +241,7 @@ export default function CheckoutPage() {
         setState('error');
         setShowBackConfirm(false);
       }
-    } catch (e) {
+    } catch {
       setError('An error occurred. Please try again.');
       setState('error');
       setShowBackConfirm(false);
@@ -262,7 +262,7 @@ export default function CheckoutPage() {
         setError(res.message ?? 'Failed to release reservation. Please try again.');
         setState('error');
       }
-    } catch (e) {
+    } catch {
       setError('An error occurred. Please try again.');
       setState('error');
     } finally {

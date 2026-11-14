@@ -71,11 +71,12 @@ namespace Tablo.Infrastructure.Persistence.Configurations
             builder.Property(o => o.IdempotencyToken)
                 .HasMaxLength(150);
 
+            builder.Property(o => o.IdempotencyPayloadHash)
+                .HasMaxLength(64);
+
             builder.HasIndex(o => new { o.RestaurantId, o.IdempotencyToken })
                 .HasFilter("\"IdempotencyToken\" IS NOT NULL")
                 .IsUnique();
-
-
 
             // Table Relationship (Restrict deletion to preserve order history)
             builder.HasOne(o => o.Table)
@@ -83,6 +84,13 @@ namespace Tablo.Infrastructure.Persistence.Configurations
                 .HasForeignKey(o => o.RestaurantTableId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Cashier Relationship (Set null on cashier delete)
+            builder.HasOne(o => o.Cashier)
+                .WithMany()
+                .HasForeignKey(o => o.CashierId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
 
             builder.HasOne(o => o.Restaurant)
                 .WithMany()

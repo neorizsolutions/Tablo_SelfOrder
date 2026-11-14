@@ -11,8 +11,12 @@ import {
   LogOut,
   Shield,
   Building,
+  Building2,
   X,
   ServerCrash,
+  QrCode,
+  Banknote,
+    Layers,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { Avatar } from '../ui/Avatar';
@@ -24,6 +28,8 @@ export interface NavItemConfig {
   icon: React.ReactNode;
   isImplemented?: boolean; // if false, shows 'Soon' badge
   roles?: string[]; // if empty/undefined, visible to all
+  requiredModule?: string;
+  requiredPermission?: string;
 }
 
 const NAV_ITEMS: NavItemConfig[] = [
@@ -35,11 +41,21 @@ const NAV_ITEMS: NavItemConfig[] = [
     roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
   },
   {
+    label: 'Counter Billing',
+    path: '/counter-billing',
+    icon: <Banknote className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff', 'Cashier'],
+    requiredModule: 'CounterBilling',
+    requiredPermission: 'order.create',
+  },
+  {
     label: 'Orders',
     path: '/orders',
     icon: <ShoppingBag className="w-4 h-4" />,
     isImplemented: true,
     roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
+    requiredModule: 'OnlineOrdering',
   },
   {
     label: 'Collection Scanner',
@@ -47,6 +63,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     icon: <Scan className="w-4 h-4" />,
     isImplemented: true,
     roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
+    requiredModule: 'CollectionScanner',
   },
   {
     label: 'Menu Management',
@@ -56,9 +73,17 @@ const NAV_ITEMS: NavItemConfig[] = [
     roles: ['RestaurantOwner', 'Manager', 'Admin'],
   },
   {
+    label: 'Digital Menu',
+    path: '/digital-menu',
+    icon: <QrCode className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['RestaurantOwner', 'Manager', 'Admin'],
+    requiredModule: 'DigitalMenu',
+  },
+  {
     label: 'Stock Availability',
     path: '/stock',
-    icon: <UserCheck className="w-4 h-4" />,
+    icon: <Layers className="w-4 h-4" />,
     isImplemented: true,
     roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
   },
@@ -68,6 +93,8 @@ const NAV_ITEMS: NavItemConfig[] = [
     icon: <BarChart3 className="w-4 h-4" />,
     isImplemented: true,
     roles: ['RestaurantOwner', 'Manager', 'Admin'],
+    requiredModule: 'Reports',
+    requiredPermission: 'reports.view',
   },
   {
     label: 'Profile',
@@ -131,10 +158,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const userRole = user?.role || 'RestaurantOwner';
 
-  // Filter items based on role-aware foundation
+  // Filter items based on role-aware foundation and module entitlements
   const filteredNavItems = NAV_ITEMS.filter(item => {
-    if (!item.roles || item.roles.length === 0) return true;
-    return item.roles.includes(userRole);
+    if (item.roles && item.roles.length > 0 && !item.roles.includes(userRole)) {
+      return false;
+    }
+    if (userRole === 'PlatformAdmin') return true;
+    if (item.requiredPermission) {
+      if (!user?.permissions || !user.permissions.includes(item.requiredPermission)) {
+        return false;
+      }
+    }
+    if (item.requiredModule) {
+      const enabledModules = user?.enabledModules ?? tenant?.enabledModules;
+      if (enabledModules) {
+        if (!enabledModules.includes(item.requiredModule)) {
+          return false;
+        }
+        if (item.requiredModule === 'CollectionScanner' && !enabledModules.includes('OnlineOrdering')) {
+          return false;
+        }
+      }
+    }
+    return true;
   });
 
   const content = (
@@ -155,13 +201,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           </button>
         </div>
 
-        {/* Tenant Banner if available */}
+        {/* Restaurant Banner if available */}
         {tenant && userRole !== 'PlatformAdmin' && (
           <div className="mx-4 mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-2.5">
-            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+            <Building2 className="w-4 h-4 text-green-600 shrink-0" />
             <div className="truncate">
               <p className="text-xs font-semibold text-gray-900 truncate">{tenant.name}</p>
-              <p className="text-[10px] text-gray-500 font-mono">Active Restaurant</p>
+              <p className="text-[10px] text-gray-500 font-medium">Restaurant</p>
             </div>
           </div>
         )}
@@ -171,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <Shield className="w-4 h-4 text-gray-300" />
             <div className="truncate">
               <p className="text-xs font-semibold text-white truncate">Platform Admin</p>
-              <p className="text-[10px] text-gray-400 font-mono tracking-wider uppercase">Super Access</p>
+              <p className="text-[10px] text-gray-400 font-medium tracking-wider uppercase">Administration</p>
             </div>
           </div>
         )}

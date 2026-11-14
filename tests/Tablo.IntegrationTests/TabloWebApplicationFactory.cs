@@ -102,7 +102,7 @@ namespace Tablo.IntegrationTests
         {
             return Task.FromResult(new PaymentIntentResponse(
                 OrderId: order.Id,
-                TransactionId: $"pi_test_{Guid.NewGuid()}",
+                TransactionId: $"pi_order_{order.Id:N}",
                 Amount: order.Total,
                 Currency: settings.Currency,
                 Gateway: "Razorpay",

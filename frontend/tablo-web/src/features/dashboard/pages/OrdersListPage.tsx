@@ -8,8 +8,10 @@ import { useAuth } from '../../auth/hooks/useAuth';
 import {
   ShoppingBag,
   RefreshCw,
-  Search
+  Search,
+  Printer
 } from 'lucide-react';
+import { counterBillingApi, type CounterBillResponse } from '../../../services/api/counterBillingApi';
 
 export const OrdersListPage: React.FC = () => {
   const { user } = useAuth();
@@ -19,6 +21,27 @@ export const OrdersListPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [viewingOrder, setViewingOrder] = useState<OrderResponse | PlatformOrderResponse | null>(null);
+  const [receiptBill, setReceiptBill] = useState<CounterBillResponse | null>(null);
+  const [printLoading, setPrintLoading] = useState(false);
+
+  const handlePrintOrderReceipt = async (orderId: string) => {
+    setPrintLoading(true);
+    try {
+      const res = await counterBillingApi.getBillById(orderId);
+      if (res.succeeded && res.data) {
+        setReceiptBill(res.data);
+        setTimeout(() => {
+          window.print();
+        }, 150);
+      } else {
+        alert(res.message || 'Unable to load receipt for printing.');
+      }
+    } catch {
+      alert('Failed to retrieve receipt details.');
+    } finally {
+      setPrintLoading(false);
+    }
+  };
 
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -35,7 +58,7 @@ export const OrdersListPage: React.FC = () => {
     }).replace(',', ',');
   };
 
-  const loadOrders = async (currentPage: number = page) => {
+  const loadOrders = React.useCallback(async (currentPage: number = page) => {
     setLoading(true);
     setError(null);
     try {
@@ -78,11 +101,11 @@ export const OrdersListPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, user, pageSize]);
 
   useEffect(() => {
     loadOrders(1);
-  }, []);
+  }, [loadOrders]);
 
   const filteredOrders = (orders || []).filter(order => {
     const matchesStatus = filterStatus === 'ALL' || order.status === filterStatus;
@@ -95,7 +118,7 @@ export const OrdersListPage: React.FC = () => {
 
   return (
     <AppShell title="Live Orders Monitor">
-      <div className="space-y-6">
+      <div className="space-y-6 print:hidden">
         {/* Controls block */}
         <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4 select-none">
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -398,10 +421,145 @@ export const OrdersListPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Receipt Reprint Action */}
+              <button
+                onClick={() => handlePrintOrderReceipt(viewingOrder.id)}
+                disabled={printLoading}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                <Printer className="w-4 h-4" />
+                {printLoading ? 'Loading Receipt...' : 'Print Thermal Receipt (80mm)'}
+              </button>
+
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── THERMAL RECEIPT PRINT TEMPLATE (80mm width standard) ──────────── */}
+      {receiptBill && (
+        <div className="hidden print:block text-black bg-white p-2 font-mono text-xs w-[80mm] mx-auto leading-tight">
+          <div className="text-center pb-2 border-b border-black border-dashed">
+            <h2 className="text-base font-bold uppercase tracking-wider">
+              {receiptBill.restaurantName}
+            </h2>
+            {receiptBill.restaurantAddress && (
+              <p className="text-[10px] mt-0.5">
+                {receiptBill.restaurantAddress}
+              </p>
+            )}
+            {receiptBill.restaurantPhone && (
+              <p className="text-[10px]">
+                Tel: {receiptBill.restaurantPhone}
+              </p>
+            )}
+            <p className="text-sm font-bold mt-1">RECEIPT REPRINT</p>
+          </div>
+
+          <div className="py-2 border-b border-black border-dashed space-y-0.5 text-[11px]">
+            <div className="flex justify-between">
+              <span>Bill No:</span>
+              <span className="font-bold">{receiptBill.orderNumber}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Date:</span>
+              <span>
+                {new Date(receiptBill.paidAtUtc).toLocaleString()}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Staff:</span>
+              <span>{receiptBill.cashierName || 'Staff'}</span>
+            </div>
+            {receiptBill.customerName && (
+              <div className="flex justify-between">
+                <span>Customer:</span>
+                <span>{receiptBill.customerName}</span>
+              </div>
+            )}
+            {receiptBill.customerPhone && (
+              <div className="flex justify-between">
+                <span>Phone:</span>
+                <span>{receiptBill.customerPhone}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Line Items */}
+          <div className="py-2 border-b border-black border-dashed">
+            <div className="flex justify-between font-bold text-[11px] pb-1 border-b border-black border-dotted mb-1">
+              <span>Item</span>
+              <span>Qty x Price</span>
+              <span>Total</span>
+            </div>
+            {(receiptBill.items || []).map((item, idx) => (
+              <div key={idx} className="mb-1 text-[11px]">
+                <div className="flex justify-between font-semibold">
+                  <span className="truncate max-w-[40mm]">
+                    {item.itemName}
+                  </span>
+                  <span>
+                    {item.quantity} x ₹{item.unitPrice.toFixed(2)}
+                  </span>
+                  <span>₹{item.lineTotal.toFixed(2)}</span>
+                </div>
+                {(item.modifiers || []).map((mod, mIdx) => (
+                  <div key={mIdx} className="text-[9px] text-gray-700 pl-2 flex justify-between">
+                    <span>+ {mod.name}</span>
+                    <span>₹{mod.price.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          {/* Pricing Totals */}
+          <div className="py-2 border-b border-black border-dashed space-y-1 text-[11px]">
+            <div className="flex justify-between">
+              <span>Subtotal:</span>
+              <span>₹{receiptBill.subtotal.toFixed(2)}</span>
+            </div>
+            {(receiptBill.tax ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span>Tax:</span>
+                <span>₹{receiptBill.tax.toFixed(2)}</span>
+              </div>
+            )}
+            {(receiptBill.serviceCharge ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span>Service Charge:</span>
+                <span>
+                  ₹{receiptBill.serviceCharge.toFixed(2)}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between text-sm font-bold pt-1 border-t border-black border-dotted">
+              <span>TOTAL:</span>
+              <span>₹{receiptBill.total.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Amount Paid:</span>
+              <span>
+                ₹{receiptBill.amountTendered.toFixed(2)}
+              </span>
+            </div>
+            {receiptBill.changeGiven > 0 && (
+              <div className="flex justify-between font-bold text-xs">
+                <span>Change Due:</span>
+                <span>
+                  ₹{receiptBill.changeGiven.toFixed(2)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 text-center text-[10px]">
+            <p>Thank you for visiting!</p>
+            <p className="mt-0.5">Please visit us again.</p>
           </div>
         </div>
       )}
     </AppShell>
   );
 };
+

@@ -188,6 +188,208 @@ namespace Tablo.UnitTests
             result.TotalRevenue.Should().Be(10m);
         }
 
+        [Fact]
+        public async Task GetReportsSummaryAsync_ShouldCalculateCashAndOnlineRevenue_FromSuccessfulPaymentRecords()
+        {
+            // Arrange
+            var tenantId = Guid.NewGuid();
+            _fakeTenant.Set(tenantId);
+            var now = DateTime.UtcNow;
+
+            var cashOrder = new Order { Id = Guid.NewGuid(), RestaurantId = tenantId, CreatedUtc = now, Status = OrderStatus.Paid, PaymentStatus = PaymentStatus.Paid, Channel = OrderChannel.Counter, Total = 150m };
+            var onlineOrder = new Order { Id = Guid.NewGuid(), RestaurantId = tenantId, CreatedUtc = now, Status = OrderStatus.Paid, PaymentStatus = PaymentStatus.Paid, Channel = OrderChannel.DineIn, Total = 250m };
+
+            var cashPayment = new Payment { Id = Guid.NewGuid(), RestaurantId = tenantId, OrderId = cashOrder.Id, Order = cashOrder, Amount = 150m, Gateway = "Cash", Status = PaymentStatus.Paid, CreatedUtc = now };
+            var onlinePayment = new Payment { Id = Guid.NewGuid(), RestaurantId = tenantId, OrderId = onlineOrder.Id, Order = onlineOrder, Amount = 250m, Gateway = "Razorpay", Status = PaymentStatus.Paid, CreatedUtc = now };
+
+            await _dbContext.Orders.AddRangeAsync(cashOrder, onlineOrder);
+            await _dbContext.Payments.AddRangeAsync(cashPayment, onlinePayment);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _reportsService.GetReportsSummaryAsync(now.AddDays(-1), now.AddDays(1));
+
+            // Assert
+            result.TotalOrders.Should().Be(2);
+            result.TotalRevenue.Should().Be(400m);
+            result.CashRevenue.Should().Be(150m);
+            result.OnlineRevenue.Should().Be(250m);
+            result.CounterOrdersCount.Should().Be(1);
+            result.OnlineOrdersCount.Should().Be(1);
+        }
+
+        [Fact]
+        public async Task GetReportsSummaryAsync_ShouldExcludePayments_WhenOrderIsCancelledOrRefunded()
+        {
+            // Arrange
+            var tenantId = Guid.NewGuid();
+            _fakeTenant.Set(tenantId);
+            var now = DateTime.UtcNow;
+
+            var activeOrder = new Order { Id = Guid.NewGuid(), RestaurantId = tenantId, CreatedUtc = now, Status = OrderStatus.Paid, PaymentStatus = PaymentStatus.Paid, Channel = OrderChannel.Counter, Total = 100m };
+            var cancelledOrder = new Order { Id = Guid.NewGuid(), RestaurantId = tenantId, CreatedUtc = now, Status = OrderStatus.Cancelled, PaymentStatus = PaymentStatus.Refunded, Channel = OrderChannel.Counter, Total = 80m };
+
+            var activePayment = new Payment { Id = Guid.NewGuid(), RestaurantId = tenantId, OrderId = activeOrder.Id, Order = activeOrder, Amount = 100m, Gateway = "Cash", Status = PaymentStatus.Paid, CreatedUtc = now };
+            var cancelledPayment = new Payment { Id = Guid.NewGuid(), RestaurantId = tenantId, OrderId = cancelledOrder.Id, Order = cancelledOrder, Amount = 80m, Gateway = "Cash", Status = PaymentStatus.Paid, CreatedUtc = now };
+
+            await _dbContext.Orders.AddRangeAsync(activeOrder, cancelledOrder);
+            await _dbContext.Payments.AddRangeAsync(activePayment, cancelledPayment);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _reportsService.GetReportsSummaryAsync(now.AddDays(-1), now.AddDays(1));
+
+            // Assert: Cancelled order's payment must not be in cash revenue or payment summary
+            result.CashRevenue.Should().Be(100m);
+            result.TotalRevenue.Should().Be(100m);
+            result.PaymentSummary.Should().ContainSingle(p => p.Gateway == "Cash" && p.TotalAmount == 100m);
+        }
+
+        [Fact]
+        public async Task GetReportsSummaryAsync_ShouldFallbackToOrderChannel_WhenNoPaymentRecordsExist()
+        {
+            // Arrange: Legacy orders without rows in Payments table
+            var tenantId = Guid.NewGuid();
+            _fakeTenant.Set(tenantId);
+            var now = DateTime.UtcNow;
+
+            var legacyCounter = new Order { Id = Guid.NewGuid(), RestaurantId = tenantId, CreatedUtc = now, Status = OrderStatus.Paid, PaymentStatus = PaymentStatus.Paid, Channel = OrderChannel.Counter, Total = 120m };
+            var legacyOnline = new Order { Id = Guid.NewGuid(), RestaurantId = tenantId, CreatedUtc = now, Status = OrderStatus.Paid, PaymentStatus = PaymentStatus.Paid, Channel = OrderChannel.SelfService, Total = 180m };
+
+            await _dbContext.Orders.AddRangeAsync(legacyCounter, legacyOnline);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _reportsService.GetReportsSummaryAsync(now.AddDays(-1), now.AddDays(1));
+
+            // Assert: Fallback assigns counter orders to cash revenue and online orders to online revenue
+            result.TotalOrders.Should().Be(2);
+            result.TotalRevenue.Should().Be(300m);
+            result.PaymentSummary.Should().BeEmpty();
+            result.CashRevenue.Should().Be(120m);
+            result.OnlineRevenue.Should().Be(180m);
+            result.CounterOrdersCount.Should().Be(1);
+            result.OnlineOrdersCount.Should().Be(1);
+        }
+
+        [Fact]
+        public async Task GetReportsSummaryAsync_WhenTwoSuccessfulPaymentsExistForSameOrder_CountsOrderOnceAndSumsPayments()
+        {
+            // Arrange
+            var tenantId = Guid.NewGuid();
+            _fakeTenant.Set(tenantId);
+            var now = DateTime.UtcNow;
+
+            var order = new Order
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = tenantId,
+                CreatedUtc = now,
+                Status = OrderStatus.Paid,
+                PaymentStatus = PaymentStatus.Paid,
+                Channel = OrderChannel.DineIn,
+                Total = 100m
+            };
+
+            // Two successful partial payments for the single order
+            var payment1 = new Payment { Id = Guid.NewGuid(), RestaurantId = tenantId, OrderId = order.Id, Order = order, Amount = 60m, Gateway = "Razorpay", Status = PaymentStatus.Paid, CreatedUtc = now };
+            var payment2 = new Payment { Id = Guid.NewGuid(), RestaurantId = tenantId, OrderId = order.Id, Order = order, Amount = 40m, Gateway = "Razorpay", Status = PaymentStatus.Paid, CreatedUtc = now };
+
+            await _dbContext.Orders.AddAsync(order);
+            await _dbContext.Payments.AddRangeAsync(payment1, payment2);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var result = await _reportsService.GetReportsSummaryAsync(now.AddDays(-1), now.AddDays(1));
+
+            // Assert: Single order counted once, total revenue equals order.Total, both payment records aggregated
+            result.TotalOrders.Should().Be(1);
+            result.TotalRevenue.Should().Be(100m);
+            result.PaymentSummary.Should().ContainSingle(p => p.Gateway == "Razorpay" && p.TotalAmount == 100m && p.Count == 2);
+            result.OnlineRevenue.Should().Be(100m);
+            result.CashRevenue.Should().Be(0m);
+        }
+
+        [Fact]
+        public async Task GetReportsSummaryAsync_WhenOrderAndPaymentDatesOnOppositeSidesOfReportBoundary_DateFilteringControlsTotalsRespectively()
+        {
+            // Arrange
+            var tenantId = Guid.NewGuid();
+            _fakeTenant.Set(tenantId);
+            var day1 = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
+            var day2 = new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc);
+
+            // Order created on Day 1, paid on Day 2
+            var crossOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = tenantId,
+                CreatedUtc = day1,
+                Status = OrderStatus.Paid,
+                PaymentStatus = PaymentStatus.Paid,
+                Channel = OrderChannel.Counter,
+                Total = 100m
+            };
+            var crossPayment = new Payment
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = tenantId,
+                OrderId = crossOrder.Id,
+                Order = crossOrder,
+                Amount = 100m,
+                Gateway = "Cash",
+                Status = PaymentStatus.Paid,
+                CreatedUtc = day2
+            };
+
+            // Order B created and paid on Day 1 so Day 1 has a non-empty payment summary
+            var orderB = new Order
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = tenantId,
+                CreatedUtc = day1,
+                Status = OrderStatus.Paid,
+                PaymentStatus = PaymentStatus.Paid,
+                Channel = OrderChannel.DineIn,
+                Total = 50m
+            };
+            var paymentB = new Payment
+            {
+                Id = Guid.NewGuid(),
+                RestaurantId = tenantId,
+                OrderId = orderB.Id,
+                Order = orderB,
+                Amount = 50m,
+                Gateway = "Razorpay",
+                Status = PaymentStatus.Paid,
+                CreatedUtc = day1
+            };
+
+            await _dbContext.Orders.AddRangeAsync(crossOrder, orderB);
+            await _dbContext.Payments.AddRangeAsync(crossPayment, paymentB);
+            await _dbContext.SaveChangesAsync();
+
+            // Act 1: Day 1 window (11:00 to 13:00 on Day 1)
+            var day1Result = await _reportsService.GetReportsSummaryAsync(day1.AddHours(-1), day1.AddHours(1));
+
+            // Assert 1: Day 1 orders include crossOrder and orderB, but Day 1 payments only include paymentB
+            day1Result.TotalOrders.Should().Be(2);
+            day1Result.TotalRevenue.Should().Be(150m);
+            day1Result.PaymentSummary.Should().ContainSingle(p => p.Gateway == "Razorpay" && p.TotalAmount == 50m);
+            day1Result.OnlineRevenue.Should().Be(50m);
+            day1Result.CashRevenue.Should().Be(0m); // crossPayment was created on Day 2, so excluded from Day 1 revenue
+
+            // Act 2: Day 2 window (11:00 to 13:00 on Day 2)
+            var day2Result = await _reportsService.GetReportsSummaryAsync(day2.AddHours(-1), day2.AddHours(1));
+
+            // Assert 2: Day 2 has 0 orders created, but includes crossPayment in payments and cash revenue
+            day2Result.TotalOrders.Should().Be(0);
+            day2Result.TotalRevenue.Should().Be(0m);
+            day2Result.PaymentSummary.Should().ContainSingle(p => p.Gateway == "Cash" && p.TotalAmount == 100m);
+            day2Result.CashRevenue.Should().Be(100m);
+            day2Result.OnlineRevenue.Should().Be(0m);
+        }
+
         public void Dispose()
         {
             _dbContext.Dispose();

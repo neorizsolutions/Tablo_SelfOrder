@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../..
 import { Badge } from '../../../components/ui/Badge';
 import { adminApi } from '../../../services/api/adminApi';
 import type { ReportsSummary, MenuItem, OrderResponse } from '../../../services/api/adminApi';
+import { counterBillingApi, type CounterBillResponse } from '../../../services/api/counterBillingApi';
 import {
   Building2,
   ArrowRight,
@@ -13,7 +14,11 @@ import {
   QrCode,
   ListOrdered,
   FileText,
-  Utensils
+  Utensils,
+  Banknote,
+  Printer,
+  Search,
+  X
 } from 'lucide-react';
 import { useNavigate, Navigate } from 'react-router-dom';
 
@@ -39,7 +44,72 @@ export const DashboardPage: React.FC = () => {
   
   const [loading, setLoading] = useState(true);
 
+  // Receipt Lookup State (accessible to any staff with order.view even without CounterBilling module)
+  const [showReceiptLookup, setShowReceiptLookup] = useState(false);
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookedUpBill, setLookedUpBill] = useState<CounterBillResponse | null>(null);
+
+  const handleSearchReceipt = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const query = lookupQuery.trim();
+    if (!query) {
+      setLookupError('Please enter a bill number or order ID.');
+      return;
+    }
+    setLookupLoading(true);
+    setLookupError(null);
+    try {
+      // First try by order number (e.g. ORD-1001)
+      const res = await counterBillingApi.getBillByOrderNumber(query);
+      if (res.succeeded && res.data) {
+        setLookedUpBill(res.data);
+      } else {
+        // If not found and input looks like a GUID, try by ID
+        const isGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query);
+        if (isGuid) {
+          const idRes = await counterBillingApi.getBillById(query);
+          if (idRes.succeeded && idRes.data) {
+            setLookedUpBill(idRes.data);
+            return;
+          }
+        }
+        setLookupError(res.message || 'Bill not found. Please verify the bill number.');
+      }
+    } catch {
+      setLookupError('Failed to retrieve receipt. Please check your network and try again.');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
+  const modules = user?.enabledModules ?? tenant?.enabledModules ?? [];
+  const menuOnly = modules.includes('DigitalMenu') && !modules.some(module => ['OnlineOrdering', 'CounterBilling', 'Reports'].includes(module));
+
+  const [menuOverview, setMenuOverview] = useState<MenuItem[] | null>(null);
+  const [menuError, setMenuError] = useState(false);
+  const canViewMenu = user?.permissions?.includes('menu.view') === true;
+
   useEffect(() => {
+    if (!menuOnly || !canViewMenu) return;
+
+    let current = true;
+    setMenuOverview(null);
+    setMenuError(false);
+    adminApi.getItems().then(result => {
+      if (!current) return;
+      if (result.succeeded && Array.isArray(result.data)) setMenuOverview(result.data);
+      else setMenuError(true);
+    }).catch(() => {
+      if (current) setMenuError(true);
+    });
+
+    return () => { current = false; };
+  }, [menuOnly, canViewMenu, user]);
+
+  useEffect(() => {
+    if (menuOnly) return;
     if (user?.role === 'PlatformAdmin') return;
 
     const loadStats = async () => {
@@ -67,7 +137,7 @@ export const DashboardPage: React.FC = () => {
     };
 
     loadStats();
-  }, [user, navigate]);
+  }, [user, navigate, menuOnly]);
 
   // Derived metrics for Restaurant Owner
   const itemsSoldToday = todayReports?.popularItems.reduce((acc, i) => acc + i.quantity, 0) ?? 0;
@@ -95,7 +165,7 @@ export const DashboardPage: React.FC = () => {
   }
 
   return (
-    <AppShell title="Dashboard">
+    <AppShell title={menuOnly ? "Menu workspace" : "Dashboard"}>
       <div className="space-y-6">
         {/* Welcome Banner */}
         <div className="bg-gradient-to-r from-green-50 via-white to-white border border-green-200 rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-lg shadow-black/5">
@@ -112,24 +182,71 @@ export const DashboardPage: React.FC = () => {
               )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-              Good morning, {user?.name || 'User'}
+              {menuOnly ? 'Digital menu' : 'Welcome'}, {user?.name || 'User'}
             </h1>
             <p className="text-sm text-gray-500 mt-1 max-w-xl">
-              Here's what's happening at your restaurant today.
+              {menuOnly ? 'Manage what guests see when they scan your QR code.' : "Here's what's happening at your restaurant today."}
             </p>
           </div>
 
-          <div className="flex items-center gap-3 bg-gray-50 p-3.5 rounded-xl border border-gray-200 shrink-0">
-            <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
-            <div>
-              <p className="text-xs font-semibold text-gray-900">Backend System Online</p>
-              <p className="text-[10px] text-gray-500 font-mono">v1.0 • Connected</p>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Receipt Lookup & Reprint: Accessible to any staff with order.view even when CounterBilling and OnlineOrdering are disabled */}
+            {(user?.role === 'PlatformAdmin' || user?.permissions?.includes('order.view')) && (
+              <button
+                onClick={() => {
+                  setShowReceiptLookup(true);
+                  setLookupError(null);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 text-xs font-bold rounded-xl shadow-sm transition shrink-0 cursor-pointer"
+              >
+                <Printer className="w-4 h-4 text-gray-600" />
+                Receipt Lookup
+              </button>
+            )}
+
+            {(user?.role === 'PlatformAdmin' || ((user?.enabledModules ?? tenant?.enabledModules)?.includes('CounterBilling') && user?.permissions?.includes('order.create'))) && (
+              <button
+                onClick={() => navigate('/counter-billing')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition shrink-0 cursor-pointer"
+              >
+                <Banknote className="w-4 h-4" />
+                Open Counter Billing
+              </button>
+            )}
           </div>
         </div>
 
         {/* Restaurant Owner Dashboard */}
         
+        {menuOnly ? (
+          <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-7">
+            <h2 className="font-semibold">Manage your digital menu</h2>
+            <p className="mb-3 text-sm text-gray-600">Update dishes, prices, and availability for guests scanning your QR code.</p>
+            {canViewMenu && (
+              <>
+                {menuError && <p role="alert" className="mb-3 text-sm text-red-700">Could not load menu counts.</p>}
+                {!menuError && !menuOverview && <p role="status" className="mb-3 text-sm text-gray-600">Loading menu counts…</p>}
+                {menuOverview && (
+                  <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      { label: 'Total items', count: menuOverview.length },
+                      { label: 'Available', count: menuOverview.filter(item => item.isActive && item.isAvailable).length },
+                      { label: 'Unavailable', count: menuOverview.filter(item => item.isActive && !item.isAvailable).length },
+                      { label: 'Inactive', count: menuOverview.filter(item => !item.isActive).length },
+                    ].map(({ label, count }) => (
+                      <div key={label} className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                        <dt className="text-sm text-gray-600">{label}</dt>
+                        <dd className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{count}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                <button className="mr-3 mt-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" onClick={() => navigate('/menu')}>Manage menu items</button>
+              </>
+            )}
+            <button className="mt-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold hover:bg-gray-50" onClick={() => navigate('/digital-menu')}>Digital menu and QR code</button>
+          </div>
+        ) : <>
         {/* 6 KPI Cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <Card className="hover:border-green-500/30 transition-all flex flex-col justify-between">
@@ -393,7 +510,253 @@ export const DashboardPage: React.FC = () => {
             </CardContent>
           </Card>
         </div>
+        </>}
       </div>
+
+      {/* ── RECEIPT LOOKUP & REPRINT MODAL (Accessible with order.view policy) ── */}
+      {showReceiptLookup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 p-6 flex flex-col gap-4">
+            <div className="flex justify-between items-center pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <Printer className="w-5 h-5 text-gray-700" />
+                <h3 className="text-lg font-bold text-gray-900">Receipt Lookup & Reprint</h3>
+              </div>
+              <button
+                onClick={() => {
+                  setShowReceiptLookup(false);
+                  setLookedUpBill(null);
+                  setLookupQuery('');
+                  setLookupError(null);
+                }}
+                className="p-1 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSearchReceipt} className="flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  placeholder="Enter Bill / Order Number (e.g. ORD-1001)"
+                  value={lookupQuery}
+                  onChange={(e) => setLookupQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+              </div>
+              <button
+                type="submit"
+                disabled={lookupLoading}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer"
+              >
+                {lookupLoading ? 'Searching…' : 'Search'}
+              </button>
+            </form>
+
+            {lookupError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-medium">
+                {lookupError}
+              </div>
+            )}
+
+            {lookedUpBill && (
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-3 font-mono text-xs">
+                <div className="text-center pb-2 border-b border-gray-300 border-dashed">
+                  <p className="font-bold text-sm text-gray-900 uppercase">{lookedUpBill.restaurantName}</p>
+                  {lookedUpBill.restaurantAddress && <p className="text-[10px] text-gray-500">{lookedUpBill.restaurantAddress}</p>}
+                  <p className="text-[11px] font-bold text-emerald-700 mt-1">HISTORICAL RECEIPT</p>
+                </div>
+
+                <div className="flex justify-between text-gray-600 text-[11px]">
+                  <span>Bill No: <strong className="text-gray-900">{lookedUpBill.orderNumber}</strong></span>
+                  <span>{new Date(lookedUpBill.paidAtUtc).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-gray-600 text-[11px]">
+                  <span>Staff: {lookedUpBill.cashierName || 'Staff'}</span>
+                  <span>Method: <strong className="text-gray-900">{lookedUpBill.paymentMethod}</strong></span>
+                </div>
+
+                {/* Items */}
+                <div className="py-2 border-t border-b border-gray-300 border-dashed space-y-1">
+                  {(lookedUpBill.items || []).map((item, idx) => (
+                    <div key={idx} className="flex justify-between text-gray-800">
+                      <span>{item.quantity}x {item.itemName}</span>
+                      <span>₹{item.lineTotal.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Totals */}
+                <div className="space-y-1 text-gray-600 text-[11px]">
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span>₹{lookedUpBill.subtotal.toFixed(2)}</span>
+                  </div>
+                  {lookedUpBill.tax > 0 && (
+                    <div className="flex justify-between">
+                      <span>Tax</span>
+                      <span>₹{lookedUpBill.tax.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {lookedUpBill.serviceCharge > 0 && (
+                    <div className="flex justify-between">
+                      <span>Service Charge</span>
+                      <span>₹{lookedUpBill.serviceCharge.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-sm text-gray-900 border-t border-gray-300 pt-1">
+                    <span>Total</span>
+                    <span>₹{lookedUpBill.total.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-700 font-semibold pt-1">
+                    <span>Cash Tendered</span>
+                    <span>₹{lookedUpBill.amountTendered.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>Change Given</span>
+                    <span>₹{lookedUpBill.changeGiven.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="flex-1 py-2.5 bg-gray-900 hover:bg-black text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition shadow-xs"
+                  >
+                    <Printer className="w-4 h-4" />
+                    Print Receipt (80mm)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLookedUpBill(null)}
+                    className="px-4 py-2.5 bg-gray-200 hover:bg-gray-300 text-gray-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── THERMAL RECEIPT PRINT TEMPLATE (80mm width standard) ──────────── */}
+      {lookedUpBill && (
+        <div className="hidden print:block text-black bg-white p-2 font-mono text-xs w-[80mm] mx-auto leading-tight">
+          <div className="text-center pb-2 border-b border-black border-dashed">
+            <h2 className="text-base font-bold uppercase tracking-wider">
+              {lookedUpBill.restaurantName}
+            </h2>
+            {lookedUpBill.restaurantAddress && (
+              <p className="text-[10px] mt-0.5">
+                {lookedUpBill.restaurantAddress}
+              </p>
+            )}
+            {lookedUpBill.restaurantPhone && (
+              <p className="text-[10px]">
+                Tel: {lookedUpBill.restaurantPhone}
+              </p>
+            )}
+            <p className="text-sm font-bold mt-1">RECEIPT REPRINT</p>
+          </div>
+
+          <div className="py-2 border-b border-black border-dashed space-y-0.5 text-[11px]">
+            <div className="flex justify-between">
+              <span>Bill No:</span>
+              <span className="font-bold">{lookedUpBill.orderNumber}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Date:</span>
+              <span>
+                {new Date(lookedUpBill.paidAtUtc).toLocaleString()}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Staff:</span>
+              <span>{lookedUpBill.cashierName || 'Staff'}</span>
+            </div>
+            {lookedUpBill.customerName && (
+              <div className="flex justify-between">
+                <span>Customer:</span>
+                <span>{lookedUpBill.customerName}</span>
+              </div>
+            )}
+            {lookedUpBill.customerPhone && (
+              <div className="flex justify-between">
+                <span>Phone:</span>
+                <span>{lookedUpBill.customerPhone}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Line Items */}
+          <div className="py-2 border-b border-black border-dashed">
+            <div className="flex justify-between font-bold text-[11px] pb-1 border-b border-black border-dotted mb-1">
+              <span>Item</span>
+              <span>Qty x Price</span>
+              <span>Total</span>
+            </div>
+            {(lookedUpBill.items || []).map((item, idx) => (
+              <div key={idx} className="mb-1 text-[11px]">
+                <div className="flex justify-between font-semibold">
+                  <span className="truncate max-w-[40mm]">
+                    {item.itemName}
+                  </span>
+                  <span>
+                    {item.quantity} x ₹{item.unitPrice.toFixed(2)}
+                  </span>
+                  <span>₹{item.lineTotal.toFixed(2)}</span>
+                </div>
+                {(item.modifiers || []).map((mod, mIdx) => (
+                  <div key={mIdx} className="text-[9px] text-gray-700 pl-2 flex justify-between">
+                    <span>+ {mod.name}</span>
+                    <span>₹{mod.price.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          {/* Pricing Totals */}
+          <div className="py-2 border-b border-black border-dashed space-y-1 text-[11px]">
+            <div className="flex justify-between">
+              <span>Subtotal:</span>
+              <span>₹{lookedUpBill.subtotal.toFixed(2)}</span>
+            </div>
+            {lookedUpBill.tax > 0 && (
+              <div className="flex justify-between">
+                <span>Tax:</span>
+                <span>₹{lookedUpBill.tax.toFixed(2)}</span>
+              </div>
+            )}
+            {lookedUpBill.serviceCharge > 0 && (
+              <div className="flex justify-between">
+                <span>Service Charge:</span>
+                <span>₹{lookedUpBill.serviceCharge.toFixed(2)}</span>
+              </div>
+            )}
+            <div className="flex justify-between font-bold text-sm pt-1 border-t border-black border-dotted">
+              <span>TOTAL:</span>
+              <span>₹{lookedUpBill.total.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-[11px]">
+              <span>Cash Tendered:</span>
+              <span>₹{lookedUpBill.amountTendered.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between font-bold text-[11px]">
+              <span>Change Given:</span>
+              <span>₹{lookedUpBill.changeGiven.toFixed(2)}</span>
+            </div>
+          </div>
+
+          <div className="text-center pt-3 text-[10px] text-gray-600">
+            <p>Thank you for dining with us!</p>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 };
