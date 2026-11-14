@@ -50,3 +50,16 @@ From the repository root, run dotnet restore, dotnet test Tablo.sln, and dotnet 
 From frontend/tablo-web, run npm ci, then npm run dev. The default frontend URL is http://localhost:5173. Run npm run build and npm run lint for frontend changes.
 
 For a browser pilot, check desktop and mobile overview, sign-in and redirects, QR deep links, feature assignment, module changes in an existing staff session, and counter cash with change and receipt reprint. Use a test payment environment for Razorpay. Verify physical printing with the pilot printer.
+
+## Frontend deployment on Vercel
+
+Import the Git repository into Vercel. Set the Root Directory to `frontend/tablo-web`, the Production Branch to `production`, and the Node.js version to 24.x. The checked-in Vercel config runs the lockfile install and Vite build, serves `dist`, and supports direct SPA links such as `/login` and QR menu routes.
+
+Set these variables in the Vercel Production environment and rebuild after changing them:
+
+| Variable | Production value |
+| --- | --- |
+| `VITE_API_BASE_URL` | `https://tablo-api.x9dm3bczf8578.ap-south-1.cs.amazonlightsail.com/api/v1` |
+| `VITE_SIGNALR_BASE_URL` | `https://tablo-api.x9dm3bczf8578.ap-south-1.cs.amazonlightsail.com` |
+
+Add the exact Vercel site origin to the Lightsail API CORS allowlist alongside the existing production origins. After deployment, smoke-test the homepage, a direct link to login, sign-in, a QR menu, and inventory updates over SignalR.
