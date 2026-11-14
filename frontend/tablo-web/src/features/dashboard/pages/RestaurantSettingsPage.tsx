@@ -31,6 +31,9 @@ export const RestaurantSettingsPage: React.FC = () => {
   const [serviceChargeRate, setServiceChargeRate] = useState('0');
 
   // Razorpay credentials — write-only. Empty = preserve existing.
+  const hasOnlineOrdering = settings?.enabledModules?.includes('OnlineOrdering') ?? false;
+  const menuOnly = settings?.enabledModules?.includes('DigitalMenu') && !settings.enabledModules.some(module => ['OnlineOrdering', 'CounterBilling', 'Reports'].includes(module));
+
   const [paymentApiKey, setPaymentApiKey] = useState('');
   const [paymentApiSecret, setPaymentApiSecret] = useState('');
   const [paymentWebhookSecret, setPaymentWebhookSecret] = useState('');
@@ -88,9 +91,9 @@ export const RestaurantSettingsPage: React.FC = () => {
         serviceChargeEnabled,
         serviceChargeRate: parseFloat(serviceChargeRate) || 0,
         // Only include payment credentials if they were entered (write-only, preserve existing otherwise)
-        ...(paymentApiKey.trim() ? { paymentProvider: 'Razorpay', paymentApiKey: paymentApiKey.trim() } : {}),
-        ...(paymentApiSecret.trim() ? { paymentApiSecret: paymentApiSecret.trim() } : {}),
-        ...(paymentWebhookSecret.trim() ? { paymentWebhookSecret: paymentWebhookSecret.trim() } : {}),
+        ...(hasOnlineOrdering && paymentApiKey.trim() ? { paymentProvider: 'Razorpay', paymentApiKey: paymentApiKey.trim() } : {}),
+        ...(hasOnlineOrdering && paymentApiSecret.trim() ? { paymentApiSecret: paymentApiSecret.trim() } : {}),
+        ...(hasOnlineOrdering && paymentWebhookSecret.trim() ? { paymentWebhookSecret: paymentWebhookSecret.trim() } : {}),
       });
 
       if (res.succeeded && res.data) {
@@ -136,9 +139,9 @@ export const RestaurantSettingsPage: React.FC = () => {
                 <Card className="bg-gray-50 border-gray-200">
                   <CardHeader className="border-b border-gray-200 pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
-                      <Settings className="w-5 h-5 text-green-600" /> General Settings
+                      <Settings className="w-5 h-5 text-green-600" /> {menuOnly ? "Digital Menu settings" : "General Settings"}
                     </CardTitle>
-                    <CardDescription>Configure localization rules, taxes, and service fees</CardDescription>
+                    <CardDescription>{menuOnly ? "Customize your guest menu." : "Configure localization rules, taxes, and service fees"}</CardDescription>
                   </CardHeader>
                   <CardContent className="py-5 space-y-5">
                     {error && (
@@ -147,6 +150,7 @@ export const RestaurantSettingsPage: React.FC = () => {
                       </div>
                     )}
 
+                    {!menuOnly && <>
                     {/* Localization settings */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
@@ -244,7 +248,7 @@ export const RestaurantSettingsPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* ── Razorpay Payment Configuration ───────────────── */}
+                    {hasOnlineOrdering && (
                     <div className="divide-y divide-slate-800/60 pt-2">
                       <div className="py-3.5 space-y-3">
                         <div className="flex justify-between items-center">
@@ -325,6 +329,8 @@ export const RestaurantSettingsPage: React.FC = () => {
                       </div>
                     </div>
 
+                    )}
+                    </>}
                     <button
                       type="submit"
                       disabled={saving}
@@ -338,7 +344,7 @@ export const RestaurantSettingsPage: React.FC = () => {
             </div>
 
             {/* QR display column */}
-            <div>
+            {!menuOnly && <div>
               <Card className="bg-gray-50 border-gray-200/85">
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
@@ -392,7 +398,7 @@ export const RestaurantSettingsPage: React.FC = () => {
                   </div>
                 </CardContent>
               </Card>
-            </div>
+            </div>}
           </div>
           
           {/* Print Sign View (Only visible during print) */}

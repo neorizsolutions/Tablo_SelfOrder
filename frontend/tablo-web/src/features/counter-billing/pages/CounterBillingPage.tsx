@@ -44,6 +44,7 @@ export const CounterBillingPage: React.FC = () => {
 
   // Cart State
   const [cartItems, setCartItems] = useState<CartLineItem[]>([]);
+  const [fulfillmentType, setFulfillmentType] = useState<0 | 1>(0);
   const [customerName, setCustomerName] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
 
@@ -286,6 +287,7 @@ export const CounterBillingPage: React.FC = () => {
         modifierIds: ci.selectedModifiers.map(m => m.id),
       })),
       amountTendered: tenderedNum,
+      fulfillmentType,
       customerName: customerName.trim() || undefined,
       customerPhone: customerPhone.trim() || undefined,
       idempotencyKey: idempotencyKey,
@@ -312,6 +314,7 @@ export const CounterBillingPage: React.FC = () => {
   const handleNewBill = () => {
     setCartItems([]);
     setCustomerName('');
+    setFulfillmentType(0);
     setCustomerPhone('');
     setCompletedBill(null);
     setSubmitError(null);
@@ -597,6 +600,15 @@ export const CounterBillingPage: React.FC = () => {
 
             {/* Customer Details (Optional) */}
             <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200 grid grid-cols-2 gap-2">
+                <label className="block text-sm font-semibold">
+                  Order type
+                  <select className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2 text-gray-900"
+                    value={fulfillmentType ?? 0}
+                    onChange={event => setFulfillmentType(event.target.value === "1" ? 1 : 0)}>
+                    <option value={1}>Dine in</option>
+                    <option value={0}>Takeaway</option>
+                  </select>
+                </label>
               <input
                 type="text"
                 placeholder="Customer Name (optional)"
@@ -1013,6 +1025,7 @@ export const CounterBillingPage: React.FC = () => {
               <span>Cashier:</span>
               <span>{completedBill.cashierName || 'Staff'}</span>
             </div>
+            {completedBill.fulfillmentType && <p>Order type: {completedBill.fulfillmentType === "DineIn" ? "Dine in" : "Takeaway"}</p>}
             {completedBill.customerName && (
               <div className="flex justify-between">
                 <span>Customer:</span>

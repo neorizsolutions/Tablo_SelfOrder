@@ -103,11 +103,12 @@ export async function createPublicOrder(
   items: CreateOrderItemPayload[],
   customerName?: string,
   customerPhone?: string,
-  idempotencyToken?: string
+  idempotencyToken?: string,
+  fulfillmentType?: 0 | 1
 ): Promise<ApiResponse<PublicOrderResponse>> {
   return apiClient<PublicOrderResponse>('/public/orders', {
     method: 'POST',
-    body: JSON.stringify({ qrToken, items, customerName, customerPhone, idempotencyToken }),
+    body: JSON.stringify({ qrToken, items, customerName, customerPhone, idempotencyToken, fulfillmentType }),
     skipAuth: true,
   });
 }

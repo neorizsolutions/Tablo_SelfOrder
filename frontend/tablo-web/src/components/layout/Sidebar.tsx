@@ -159,7 +159,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const userRole = user?.role || 'RestaurantOwner';
 
   // Filter items based on role-aware foundation and module entitlements
+  const modules = user?.enabledModules ?? tenant?.enabledModules ?? [];
+  const menuOnly = modules.includes('DigitalMenu') && !modules.some(module => ['OnlineOrdering', 'CounterBilling', 'Reports'].includes(module));
   const filteredNavItems = NAV_ITEMS.filter(item => {
+    if (menuOnly && item.path === "/stock") return false;
     if (item.roles && item.roles.length > 0 && !item.roles.includes(userRole)) {
       return false;
     }

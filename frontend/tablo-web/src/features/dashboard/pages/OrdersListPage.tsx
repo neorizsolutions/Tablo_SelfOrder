@@ -325,6 +325,7 @@ export const OrdersListPage: React.FC = () => {
                   )}
                 </h3>
                 <p className="text-xs text-gray-500 mt-1">{formatDate(viewingOrder.createdAtUtc)}</p>
+                {viewingOrder.fulfillmentType && <p className="text-sm text-gray-600">{({ DINEIN: "Dine in", PICKUP: "Takeaway", DELIVERY: "Delivery" } as Record<string, string>)[viewingOrder.fulfillmentType.toUpperCase()] ?? viewingOrder.fulfillmentType}</p>}
               </div>
               <button
                 onClick={() => setViewingOrder(null)}
