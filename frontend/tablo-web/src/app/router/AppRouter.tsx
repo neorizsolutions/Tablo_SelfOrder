@@ -31,7 +31,6 @@ const CounterBillingPage = React.lazy(() => import('../../features/counter-billi
 const PlatformDashboardPage = React.lazy(() => import('../../features/platform/pages/PlatformDashboardPage').then(module => ({ default: module.PlatformDashboardPage })));
 const PlatformRestaurantsPage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantsPage').then(module => ({ default: module.PlatformRestaurantsPage })));
 const PlatformRestaurantProfilePage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantProfilePage').then(module => ({ default: module.PlatformRestaurantProfilePage })));
-const PlatformPlansPage = React.lazy(() => import('../../features/platform/pages/PlatformPlansPage').then(module => ({ default: module.PlatformPlansPage })));
 const PlatformOrdersPage = React.lazy(() => import('../../features/platform/pages/PlatformOrdersPage').then(module => ({ default: module.PlatformOrdersPage })));
 const PlatformAuditLogsPage = React.lazy(() => import('../../features/platform/pages/PlatformAuditLogsPage').then(module => ({ default: module.PlatformAuditLogsPage })));
 const PlatformExceptionLogsPage = React.lazy(() => import('../../features/platform/pages/PlatformExceptionLogsPage').then(module => ({ default: module.PlatformExceptionLogsPage })));
@@ -69,6 +68,8 @@ export const AppRouter: React.FC = () => {
             <Route element={<ProtectedRoute />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/menu" element={<MenuManagementPage />} />
+              <Route path="/stock" element={<StockAvailabilityPage />} />
+              <Route path="/dashboard/stock" element={<Navigate to="/stock" replace />} />
               <Route path="/profile" element={<RestaurantProfilePage />} />
               <Route path="/settings" element={<RestaurantSettingsPage />} />
 
@@ -83,14 +84,13 @@ export const AppRouter: React.FC = () => {
 
               <Route element={<ProtectedRoute requiredModule="OnlineOrdering" />}>
                 <Route path="/orders" element={<OrdersListPage />} />
-                <Route path="/stock" element={<StockAvailabilityPage />} />
               </Route>
 
               <Route element={<ProtectedRoute requiredModule="CollectionScanner" />}>
                 <Route path="/scanner" element={<ScannerPage />} />
               </Route>
 
-              <Route element={<ProtectedRoute requiredModule="Reports" />}>
+              <Route element={<ProtectedRoute requiredModule="Reports" requiredPermission="reports.view" />}>
                 <Route path="/reports" element={<ReportsDashboardPage />} />
               </Route>
             </Route>
@@ -100,7 +100,6 @@ export const AppRouter: React.FC = () => {
               <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
               <Route path="/platform/restaurants" element={<PlatformRestaurantsPage />} />
               <Route path="/platform/restaurants/:id" element={<PlatformRestaurantProfilePage />} />
-              <Route path="/platform/plans" element={<PlatformPlansPage />} />
               <Route path="/platform/orders" element={<PlatformOrdersPage />} />
               <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
               <Route path="/platform/exception-logs" element={<PlatformExceptionLogsPage />} />

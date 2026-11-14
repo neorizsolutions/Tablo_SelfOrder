@@ -14,7 +14,7 @@ namespace Tablo.Application.PlatformAdmin
         Task<PlatformDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken = default);
         Task<Tablo.Application.Common.Models.PagedResponse<PlatformOrderResponse>> GetPlatformOrdersAsync(GetPlatformOrdersQuery query, CancellationToken cancellationToken = default);
         Task UpdateOwnerStatusAsync(Guid restaurantId, UpdateOwnerStatusRequest request, CancellationToken cancellationToken = default);
-        Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, Tablo.Domain.Enums.AccessStatus status, CancellationToken cancellationToken = default);
+        Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, Tablo.Domain.Enums.AccessStatus status, string? reason = null, CancellationToken cancellationToken = default);
 
         // Subscription Plans Management
         Task<IReadOnlyList<SubscriptionPlanResponse>> GetPlansAsync(CancellationToken cancellationToken = default);

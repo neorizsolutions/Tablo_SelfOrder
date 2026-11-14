@@ -104,7 +104,22 @@ export interface MenuItem {
   stockTrackingEnabled: boolean;
   stockQuantity: number | null;
   lowStockThreshold: number | null;
+  reservedQuantity?: number;
+  availableQuantity?: number | null;
   modifiers: MenuModifier[];
+}
+
+export interface StockAdjustmentLog {
+  id: string;
+  menuItemId: string;
+  itemName: string;
+  previousQuantity: number;
+  newQuantity: number;
+  delta: number;
+  reason: string;
+  notes: string | null;
+  actorRole: string;
+  timestampUtc: string;
 }
 
 // ── Order types ────────────────────────────────────────────────────────────
@@ -386,6 +401,24 @@ export const adminApi = {
     return apiClient<RestaurantProfile>('/restaurants/me/logo', {
       method: 'DELETE',
     });
+  },
+
+  // ── Stock Adjustments ────────────────────────────────────────────────────
+  async adjustStock(id: string, payload: {
+    newQuantity?: number;
+    delta?: number;
+    reason: string;
+    notes?: string;
+  }): Promise<ApiResponse<MenuItem>> {
+    return apiClient<MenuItem>(`/menu/items/${encodeURIComponent(id)}/adjust-stock`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getStockAdjustments(menuItemId?: string): Promise<ApiResponse<StockAdjustmentLog[]>> {
+    const query = menuItemId ? `?menuItemId=${encodeURIComponent(menuItemId)}` : '';
+    return apiClient<StockAdjustmentLog[]>(`/menu/items/stock-adjustments${query}`);
   },
 
   // ── Platform Admin ───────────────────────────────────────────────────────

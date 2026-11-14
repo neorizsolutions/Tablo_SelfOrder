@@ -46,7 +46,7 @@ namespace Tablo.Infrastructure.Services
             }
 
             // Inactive or blocked restaurants have zero active modules
-            if (!restaurant.IsActive || restaurant.AccessStatus == AccessStatus.Blocked)
+            if (!restaurant.IsActive || restaurant.AccessStatus != AccessStatus.Active)
             {
                 return false;
             }
@@ -68,9 +68,15 @@ namespace Tablo.Infrastructure.Services
                 {
                     isCandidateEnabled = false;
                 }
+                else if (modOverride != null)
+                {
+                    // Default override state preserves the snapshot captured on the restaurant record
+                    // until explicit apply or reassignment
+                    isCandidateEnabled = modOverride.IsEnabled;
+                }
                 else
                 {
-                    // Use plan default
+                    // Use plan default if no restaurant module record exists
                     isCandidateEnabled = restaurant.Plan.Modules.Any(m =>
                         m.ModuleKey.Equals(moduleKey, StringComparison.OrdinalIgnoreCase) && m.IsEnabled);
                 }
@@ -267,12 +273,16 @@ namespace Tablo.Infrastructure.Services
 
             // Assign plan and subscription dates
             var previousPlanId = restaurant.PlanId;
+            var previousStartUtc = restaurant.SubscriptionStartUtc;
+            var previousEndUtc = restaurant.SubscriptionEndUtc;
+
             restaurant.PlanId = planId;
             restaurant.SubscriptionStartUtc = startUtc;
             restaurant.SubscriptionEndUtc = endUtc;
 
-            // Update module records
+            // Track module diffs for audit history
             var existingMap = restaurant.Modules.ToDictionary(m => m.ModuleKey, StringComparer.OrdinalIgnoreCase);
+            var moduleDiffs = new List<string>();
 
             foreach (var mod in AppModules.All)
             {
@@ -283,6 +293,13 @@ namespace Tablo.Infrastructure.Services
                 }
 
                 bool effectiveEnabled = effectiveCandidates[mod];
+                var prevState = existingMap.TryGetValue(mod, out var prevRec) ? prevRec.OverrideState : ModuleOverrideState.Default;
+                var prevEnabled = existingMap.TryGetValue(mod, out var prevRec2) && prevRec2.IsEnabled;
+
+                if (prevState != state || prevEnabled != effectiveEnabled)
+                {
+                    moduleDiffs.Add($"{mod}: [Override: {prevState} -> {state}, Effective: {(prevEnabled ? "Enabled" : "Disabled")} -> {(effectiveEnabled ? "Enabled" : "Disabled")}]");
+                }
 
                 if (existingMap.TryGetValue(mod, out var existingRecord))
                 {
@@ -303,14 +320,30 @@ namespace Tablo.Infrastructure.Services
 
             await _context.SaveChangesAsync(cancellationToken);
 
-            // Audit
-            await _auditLogService.RecordEventAsync(
-                AuditAction.RestaurantPlanAssigned,
-                restaurantId,
-                null,
-                $"Assigned plan '{plan?.Name ?? "None"}' to restaurant '{restaurant.Name}'. (Previous Plan: '{previousPlanId}')",
-                cancellationToken
-            );
+            // Audit module override changes if any diff occurred
+            if (moduleDiffs.Count > 0)
+            {
+                await _auditLogService.RecordEventAsync(
+                    AuditAction.RestaurantModuleOverrideChanged,
+                    restaurantId,
+                    null,
+                    $"Updated module entitlements for '{restaurant.Name}': {string.Join("; ", moduleDiffs)}",
+                    cancellationToken
+                );
+            }
+
+            // Audit plan assignment or subscription date changes
+            if (previousPlanId != planId || previousStartUtc != startUtc || previousEndUtc != endUtc)
+            {
+                await _auditLogService.RecordEventAsync(
+                    AuditAction.RestaurantPlanAssigned,
+                    restaurantId,
+                    null,
+                    $"Assigned plan '{plan?.Name ?? "None"}' to restaurant '{restaurant.Name}'. (Previous Plan: '{previousPlanId ?? Guid.Empty}'). Start: {startUtc:yyyy-MM-dd} (Prev: {previousStartUtc:yyyy-MM-dd}), End: {endUtc:yyyy-MM-dd} (Prev: {previousEndUtc:yyyy-MM-dd})",
+                    cancellationToken
+                );
+            }
+
             await _context.SaveChangesAsync(cancellationToken);
         }
 
@@ -435,7 +468,7 @@ namespace Tablo.Infrastructure.Services
                     {
                         ModuleOverrideState.Enabled => true,
                         ModuleOverrideState.Disabled => false,
-                        _ => plan.Modules.Any(m => m.ModuleKey.Equals(mod, StringComparison.OrdinalIgnoreCase) && m.IsEnabled)
+                        _ => existingMap.TryGetValue(mod, out var rRec) ? rRec.IsEnabled : plan.Modules.Any(m => m.ModuleKey.Equals(mod, StringComparison.OrdinalIgnoreCase) && m.IsEnabled)
                     };
                     if (curEnabled) currentEffective.Add(mod);
 
@@ -530,12 +563,47 @@ namespace Tablo.Infrastructure.Services
                     effectiveList.Add(mod);
                 }
 
+                string effectiveReason;
+                if (!restaurant.IsActive)
+                {
+                    effectiveReason = "Restaurant is currently deactivated";
+                }
+                else if (restaurant.AccessStatus != AccessStatus.Active)
+                {
+                    effectiveReason = "Platform access is blocked";
+                }
+                else if (overrideState == ModuleOverrideState.Enabled)
+                {
+                    effectiveReason = "Super Admin override: Always enabled";
+                }
+                else if (overrideState == ModuleOverrideState.Disabled)
+                {
+                    effectiveReason = "Super Admin override: Always disabled";
+                }
+                else if (mod == AppModules.CollectionScanner && !effectiveList.Contains(AppModules.OnlineOrdering))
+                {
+                    effectiveReason = "Prerequisite missing: Online Ordering is disabled";
+                }
+                else if (plan != null)
+                {
+                    effectiveReason = isPlanDefault
+                        ? $"Plan default: Inherited from '{plan.Name}' (Enabled)"
+                        : $"Plan default: Not included in '{plan.Name}' (Disabled)";
+                }
+                else
+                {
+                    effectiveReason = isEffective
+                        ? "Custom assignment: Enabled"
+                        : "No plan assigned: Disabled by default";
+                }
+
                 moduleDtos.Add(new RestaurantModuleOverrideDto(
                     mod,
                     friendlyNames.GetValueOrDefault(mod, mod),
                     overrideState,
                     isPlanDefault,
-                    isEffective
+                    isEffective,
+                    effectiveReason
                 ));
             }
 

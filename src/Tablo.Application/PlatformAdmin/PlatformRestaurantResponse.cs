@@ -18,6 +18,9 @@ namespace Tablo.Application.PlatformAdmin
         int MenuItemsCount,
         int OrdersCount,
         Tablo.Domain.Enums.AccessStatus AccessStatus,
-        IReadOnlyList<string> EnabledModules
+        IReadOnlyList<string> EnabledModules,
+        string? PlanName = null,
+        DateTime? SubscriptionStartUtc = null,
+        DateTime? SubscriptionEndUtc = null
     );
 }

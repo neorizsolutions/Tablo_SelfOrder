@@ -1006,7 +1006,7 @@ export const CounterBillingPage: React.FC = () => {
             <div className="flex justify-between">
               <span>Date:</span>
               <span>
-                {new Date(completedBill.paidAtUtc || Date.now()).toLocaleString()}
+                {new Date(completedBill.paidAtUtc).toLocaleString()}
               </span>
             </div>
             <div className="flex justify-between">

@@ -236,5 +236,100 @@ namespace Tablo.IntegrationTests
             var alteredRes = await client.PostAsJsonAsync("/api/v1/counter/billing/submit", alteredReq);
             alteredRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
+
+        [Fact]
+        public async Task CounterBilling_WhenModuleDisabled_CanStillRetrieveHistoricalBillForReprint()
+        {
+            var suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+            // 1. Initially provision restaurant WITH CounterBilling so a counter sale can be made
+            var (client, restaurantId, _) = await CreateRestaurantWithModulesAsync(
+                suffix,
+                new List<string> { AppModules.CounterBilling });
+
+            var catRes = await client.PostAsJsonAsync("/api/v1/menu/categories", new CreateMenuCategoryRequest(
+                Name: "Sides",
+                Description: null,
+                DisplayOrder: 1,
+                IsActive: true
+            ));
+            var catId = (await catRes.Content.ReadFromJsonAsync<ApiResponse<MenuCategoryResponse>>())!.Data!.Id;
+
+            var itemRes = await client.PostAsJsonAsync("/api/v1/menu/items", new CreateMenuItemRequest(
+                MenuCategoryId: catId,
+                Name: "Fries",
+                Description: null,
+                Price: 50.00m,
+                Image: null,
+                IsAvailable: true,
+                IsActive: true,
+                DisplayOrder: 1,
+                StockTrackingEnabled: false,
+                StockQuantity: null,
+                LowStockThreshold: null
+            ));
+            var itemId = (await itemRes.Content.ReadFromJsonAsync<ApiResponse<MenuItemResponse>>())!.Data!.Id;
+
+            var billReq = new SubmitCounterBillRequest
+            {
+                Items = new List<CounterBillItemRequest>
+                {
+                    new CounterBillItemRequest { MenuItemId = itemId, Quantity = 1 }
+                },
+                AmountTendered = 100.00m,
+                IdempotencyKey = Guid.NewGuid().ToString()
+            };
+
+            var billRes = await client.PostAsJsonAsync("/api/v1/counter/billing/submit", billReq);
+            billRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var bill = (await billRes.Content.ReadFromJsonAsync<ApiResponse<CounterBillResponse>>())!.Data!;
+
+            // 2. Platform Admin now DISABLES CounterBilling module for this restaurant
+            var adminClient = _factory.CreateClient();
+            var adminToken = await GetPlatformAdminTokenAsync(adminClient);
+            adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+            var updateRes = await adminClient.PutAsJsonAsync($"/api/v1/platformadmin/restaurants/{restaurantId}", new UpdatePlatformRestaurantRequest(
+                Name: $"Restro_{suffix}",
+                Address: null,
+                Phone: null,
+                Logo: null,
+                IsActive: true,
+                EnabledModules: new List<string> { AppModules.DigitalMenu } // CounterBilling removed
+            ));
+            updateRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            // 3. New counter sales should now be rejected with 403 Forbidden
+            var newSaleRes = await client.PostAsJsonAsync("/api/v1/counter/billing/submit", billReq);
+            newSaleRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+            // With OnlineOrdering disabled, the Orders endpoint also returns 403 Forbidden
+            var ordersEndpointRes = await client.GetAsync("/api/v1/orders");
+            ordersEndpointRes.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+            // 4. BUT historical receipt lookup and reprint by ID and by order number MUST succeed (200 OK)
+            var getByIdRes = await client.GetAsync($"/api/v1/counter/billing/bills/{bill.OrderId}");
+            getByIdRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var fetchedById = (await getByIdRes.Content.ReadFromJsonAsync<ApiResponse<CounterBillResponse>>())!.Data!;
+            fetchedById.OrderId.Should().Be(bill.OrderId);
+            fetchedById.AmountTendered.Should().Be(100.00m);
+            fetchedById.ChangeGiven.Should().Be(50.00m);
+
+            var getByNumRes = await client.GetAsync($"/api/v1/counter/billing/bills/by-number/{bill.OrderNumber}");
+            getByNumRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            var fetchedByNum = (await getByNumRes.Content.ReadFromJsonAsync<ApiResponse<CounterBillResponse>>())!.Data!;
+            fetchedByNum.OrderNumber.Should().Be(bill.OrderNumber);
+
+            // 5. Tenant isolation check: Another restaurant cannot retrieve Restaurant A's receipt
+            var otherSuffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+            var (otherClient, _, _) = await CreateRestaurantWithModulesAsync(
+                otherSuffix,
+                new List<string> { AppModules.CounterBilling });
+
+            var otherGetByIdRes = await otherClient.GetAsync($"/api/v1/counter/billing/bills/{bill.OrderId}");
+            otherGetByIdRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+            var otherGetByNumRes = await otherClient.GetAsync($"/api/v1/counter/billing/bills/by-number/{bill.OrderNumber}");
+            otherGetByNumRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
     }
 }

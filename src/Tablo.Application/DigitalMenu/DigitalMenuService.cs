@@ -55,7 +55,7 @@ namespace Tablo.Application.DigitalMenu
                     throw new DomainException("This restaurant is currently closed.");
                 }
 
-                if (restaurant.AccessStatus == AccessStatus.Blocked)
+                if (restaurant.AccessStatus != AccessStatus.Active)
                 {
                     throw new DomainException("Menu Currently Unavailable");
                 }
@@ -87,7 +87,7 @@ namespace Tablo.Application.DigitalMenu
                     throw new DomainException("This restaurant is currently closed.");
                 }
 
-                if (table.Restaurant.AccessStatus == AccessStatus.Blocked)
+                if (table.Restaurant.AccessStatus != AccessStatus.Active)
                 {
                     throw new DomainException("Menu Currently Unavailable");
                 }

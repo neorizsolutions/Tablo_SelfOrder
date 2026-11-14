@@ -36,14 +36,37 @@ namespace Tablo.Application.PlatformAdmin
         {
             var dbQuery = _context.Restaurants
                 .IgnoreQueryFilters()
+                .Where(r => r.AccessStatus != AccessStatus.Archived)
                 .Include(r => r.Employees)
                 .Include(r => r.Settings)
                 .Include(r => r.Modules)
+                .Include(r => r.Plan)
                 .AsNoTracking();
 
             if (query.IsActive.HasValue)
             {
                 dbQuery = dbQuery.Where(r => r.IsActive == query.IsActive.Value);
+            }
+
+            if (query.AccessStatus.HasValue)
+            {
+                dbQuery = dbQuery.Where(r => r.AccessStatus == query.AccessStatus.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(query.ExpiryStatus) && query.ExpiryStatus.ToLower() != "all")
+            {
+                var now = DateTime.UtcNow;
+                var thirtyDays = now.AddDays(30);
+                var expiryFilter = query.ExpiryStatus.ToLower().Trim();
+
+                dbQuery = expiryFilter switch
+                {
+                    "expiring_soon" or "expiring" => dbQuery.Where(r => r.SubscriptionEndUtc.HasValue && r.SubscriptionEndUtc.Value >= now && r.SubscriptionEndUtc.Value <= thirtyDays),
+                    "expired" => dbQuery.Where(r => r.SubscriptionEndUtc.HasValue && r.SubscriptionEndUtc.Value < now),
+                    "active" => dbQuery.Where(r => r.SubscriptionEndUtc.HasValue && r.SubscriptionEndUtc.Value >= now),
+                    "no_plan" => dbQuery.Where(r => !r.PlanId.HasValue),
+                    _ => dbQuery
+                };
             }
 
             if (!string.IsNullOrWhiteSpace(query.Search))
@@ -112,7 +135,8 @@ namespace Tablo.Application.PlatformAdmin
                 .Include(r => r.Employees)
                 .Include(r => r.Settings)
                 .Include(r => r.Modules)
-                .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+                .Include(r => r.Plan)
+                .FirstOrDefaultAsync(r => r.Id == id && r.AccessStatus != AccessStatus.Archived, cancellationToken);
 
             if (restaurant == null)
                 throw new DomainException("Restaurant not found.");
@@ -202,10 +226,24 @@ namespace Tablo.Application.PlatformAdmin
                 .Include(r => r.Employees)
                 .Include(r => r.Settings)
                 .Include(r => r.Modules)
+                .Include(r => r.Plan)
                 .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
 
             if (restaurant == null)
                 throw new DomainException("Restaurant not found.");
+
+            if (request.EnabledModules is { } requestedModules)
+            {
+                var desired = requestedModules.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (desired.Any(key => !AppModules.All.Contains(key, StringComparer.OrdinalIgnoreCase)))
+                    throw new DomainException("Unknown restaurant feature.");
+
+                foreach (var (module, prerequisites) in AppModules.Dependencies)
+                {
+                    if (desired.Contains(module) && prerequisites.Any(key => !desired.Contains(key)))
+                        throw new DomainException("Collection Scanner requires Online Ordering.");
+                }
+            }
 
             restaurant.Name = request.Name;
             restaurant.Address = request.Address;
@@ -250,7 +288,7 @@ namespace Tablo.Application.PlatformAdmin
             await _context.SaveChangesAsync(cancellationToken);
         }
 
-        public async Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, AccessStatus status, CancellationToken cancellationToken = default)
+        public async Task UpdateRestaurantAccessStatusAsync(Guid restaurantId, AccessStatus status, string? reason = null, CancellationToken cancellationToken = default)
         {
             var restaurant = await _context.Restaurants
                 .IgnoreQueryFilters()
@@ -261,13 +299,18 @@ namespace Tablo.Application.PlatformAdmin
                 throw new DomainException("Restaurant not found.");
             }
 
-            if (restaurant.AccessStatus == status) return; // No change
+            if (restaurant.AccessStatus == AccessStatus.Archived)
+                throw new DomainException("This restaurant has been deleted.");
+
+            if (restaurant.AccessStatus == status && (status != AccessStatus.Active || restaurant.IsActive)) return; // No change
 
             restaurant.AccessStatus = status;
+            if (status == AccessStatus.Archived) restaurant.IsActive = false;
+            else if (status == AccessStatus.Active) restaurant.IsActive = true;
             restaurant.LastModifiedUtc = DateTime.UtcNow;
 
-            var action = status == AccessStatus.Blocked ? AuditAction.RestaurantAccessBlocked : AuditAction.RestaurantAccessRestored;
-            await _auditLogService.RecordEventAsync(action, restaurantId, null, $"Restaurant '{restaurant.Name}' access status changed to {status}", cancellationToken);
+            var action = status == AccessStatus.Active ? AuditAction.RestaurantAccessRestored : AuditAction.RestaurantAccessBlocked;
+            await _auditLogService.RecordEventAsync(action, restaurantId, reason, $"Restaurant '{restaurant.Name}' access status changed to {status}", cancellationToken);
 
             await _context.SaveChangesAsync(cancellationToken);
         }
@@ -283,7 +326,7 @@ namespace Tablo.Application.PlatformAdmin
 
             var enabledModules = restaurant.Modules != null && restaurant.Modules.Any()
                 ? restaurant.Modules.Where(m => m.IsEnabled).Select(m => m.ModuleKey).ToList()
-                : AppModules.All;
+                : restaurant.CreatedUtc <= AppModules.LegacyCutoffUtc ? AppModules.LegacyDefaultModules.ToList() : new List<string>();
 
             return new PlatformRestaurantResponse(
                 restaurant.Id,
@@ -300,7 +343,10 @@ namespace Tablo.Application.PlatformAdmin
                 itemsCountDict.GetValueOrDefault(restaurant.Id, 0),
                 ordersCountDict.GetValueOrDefault(restaurant.Id, 0),
                 restaurant.AccessStatus,
-                enabledModules
+                enabledModules,
+                restaurant.Plan?.Name,
+                restaurant.SubscriptionStartUtc,
+                restaurant.SubscriptionEndUtc
             );
         }
 
@@ -309,6 +355,14 @@ namespace Tablo.Application.PlatformAdmin
             var totalRestaurants = await _context.Restaurants.IgnoreQueryFilters().CountAsync(cancellationToken);
             var activeRests = await _context.Restaurants.IgnoreQueryFilters().CountAsync(r => r.IsActive, cancellationToken);
             var disabledRests = totalRestaurants - activeRests;
+            var blockedRestaurants = await _context.Restaurants.IgnoreQueryFilters().CountAsync(r => r.AccessStatus == AccessStatus.Blocked, cancellationToken);
+
+            var now = DateTime.UtcNow;
+            var thirtyDays = now.AddDays(30);
+            var expiringSoonSubscriptions = await _context.Restaurants.IgnoreQueryFilters()
+                .CountAsync(r => r.SubscriptionEndUtc.HasValue && r.SubscriptionEndUtc.Value >= now && r.SubscriptionEndUtc.Value <= thirtyDays, cancellationToken);
+            var expiredSubscriptions = await _context.Restaurants.IgnoreQueryFilters()
+                .CountAsync(r => r.SubscriptionEndUtc.HasValue && r.SubscriptionEndUtc.Value < now, cancellationToken);
 
             var today = DateTime.UtcNow.Date;
 
@@ -358,7 +412,8 @@ namespace Tablo.Application.PlatformAdmin
                 .ToListAsync(cancellationToken);
 
             return new PlatformDashboardSummary(
-                totalRestaurants, activeRests, disabledRests, todayOrdersCount, todayPaidCount, todayRevenue, totalOrders, totalRevenue, recentRests, recentOrders
+                totalRestaurants, activeRests, disabledRests, todayOrdersCount, todayPaidCount, todayRevenue, totalOrders, totalRevenue, recentRests, recentOrders,
+                blockedRestaurants, expiringSoonSubscriptions, expiredSubscriptions
             );
         }
 

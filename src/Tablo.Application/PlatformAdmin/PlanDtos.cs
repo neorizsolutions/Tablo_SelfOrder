@@ -56,7 +56,8 @@ namespace Tablo.Application.PlatformAdmin
         string ModuleName,
         ModuleOverrideState OverrideState,
         bool PlanDefault,
-        bool EffectiveEnabled
+        bool EffectiveEnabled,
+        string EffectiveReason = ""
     );
 
     public record RestaurantSubscriptionDetailsDto(

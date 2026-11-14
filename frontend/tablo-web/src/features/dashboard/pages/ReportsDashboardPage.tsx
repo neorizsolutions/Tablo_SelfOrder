@@ -22,9 +22,9 @@ export const ReportsDashboardPage: React.FC = () => {
     const start = new Date();
     switch (type) {
       case 'today': break;
-      case 'yesterday': start.setDate(start.getDate() - 1); end.setDate(end.getDate() - 1); break;
-      case 'week': start.setDate(start.getDate() - 7); break;
-      case 'month': start.setDate(start.getDate() - 30); break;
+      case 'yesterday': start.setUTCDate(start.getUTCDate() - 1); end.setUTCDate(end.getUTCDate() - 1); break;
+      case 'week': start.setUTCDate(start.getUTCDate() - 6); break;
+      case 'month': start.setUTCDate(start.getUTCDate() - 29); break;
       case 'custom': return { start: startDate, end: endDate };
     }
     return {
@@ -123,7 +123,7 @@ export const ReportsDashboardPage: React.FC = () => {
           ))}
           {points.map((p, idx) => {
             if (points.length > 15 && idx % 2 !== 0) return null;
-            const dateStr = new Date(p.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+            const dateStr = new Date(p.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
             return <text key={idx} x={p.x} y={height - 15} textAnchor="middle" className="text-[10px] fill-gray-500 font-medium">{dateStr}</text>;
           })}
           <defs>
@@ -221,13 +221,17 @@ export const ReportsDashboardPage: React.FC = () => {
         </div>
 
 
-        {/* Channel Breakdown: Cash vs Online */}
+        <p className="mb-4 text-sm text-gray-600">
+          Both selected dates are included in UTC. Order counts and order revenue use order dates.
+          Cash and online payments use payment record dates. If there are no qualifying payment records,
+          the breakdown estimates collections from paid orders by channel.
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Card className="border-none shadow-sm bg-linear-to-r from-emerald-50 to-white border border-emerald-100">
             <CardHeader className="pb-1 px-5 pt-4 flex flex-row items-center justify-between">
-              <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Counter Cash Sales</span>
+              <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Cash collected</span>
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                {reports?.counterOrdersCount ?? 0} Bills
+                {reports?.counterOrdersCount ?? 0} counter orders
               </span>
             </CardHeader>
             <CardContent className="px-5 pb-4">
@@ -240,9 +244,9 @@ export const ReportsDashboardPage: React.FC = () => {
 
           <Card className="border-none shadow-sm bg-linear-to-r from-sky-50 to-white border border-sky-100">
             <CardHeader className="pb-1 px-5 pt-4 flex flex-row items-center justify-between">
-              <span className="text-xs font-bold text-sky-800 uppercase tracking-wider">Online QR Sales</span>
+              <span className="text-xs font-bold text-sky-800 uppercase tracking-wider">Online payments</span>
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                {reports?.onlineOrdersCount ?? 0} Orders
+                {reports?.onlineOrdersCount ?? 0} online orders
               </span>
             </CardHeader>
             <CardContent className="px-5 pb-4">

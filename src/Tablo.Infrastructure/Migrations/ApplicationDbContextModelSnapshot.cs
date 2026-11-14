@@ -526,6 +526,9 @@ namespace Tablo.Infrastructure.Migrations
 
                     b.HasIndex("TransactionId");
 
+                    b.HasIndex("RestaurantId", "TransactionId")
+                        .IsUnique();
+
                     b.ToTable("payments", (string)null);
                 });
 

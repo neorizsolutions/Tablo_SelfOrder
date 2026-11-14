@@ -16,7 +16,7 @@ import {
   ServerCrash,
   QrCode,
   Banknote,
-  Layers,
+    Layers,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { Avatar } from '../ui/Avatar';
@@ -83,10 +83,9 @@ const NAV_ITEMS: NavItemConfig[] = [
   {
     label: 'Stock Availability',
     path: '/stock',
-    icon: <UserCheck className="w-4 h-4" />,
+    icon: <Layers className="w-4 h-4" />,
     isImplemented: true,
     roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff'],
-    requiredModule: 'OnlineOrdering',
   },
   {
     label: 'Reports',
@@ -95,6 +94,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     isImplemented: true,
     roles: ['RestaurantOwner', 'Manager', 'Admin'],
     requiredModule: 'Reports',
+    requiredPermission: 'reports.view',
   },
   {
     label: 'Profile',
@@ -129,13 +129,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: 'Orders',
     path: '/platform/orders',
     icon: <ShoppingBag className="w-4 h-4" />,
-    isImplemented: true,
-    roles: ['PlatformAdmin'],
-  },
-  {
-    label: 'Subscription Plans',
-    path: '/platform/plans',
-    icon: <Layers className="w-4 h-4" />,
     isImplemented: true,
     roles: ['PlatformAdmin'],
   },

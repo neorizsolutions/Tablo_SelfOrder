@@ -26,6 +26,8 @@ namespace Tablo.Application.Common.Interfaces
         Task<MenuItemResponse> ActivateItemAsync(Guid id, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> DeactivateItemAsync(Guid id, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> SetItemAvailabilityAsync(Guid id, bool isAvailable, CancellationToken cancellationToken = default);
+        Task<MenuItemResponse> AdjustStockAsync(Guid id, AdjustStockRequest request, CancellationToken cancellationToken = default);
+        Task<IEnumerable<StockAdjustmentLogResponse>> GetStockAdjustmentsAsync(Guid? menuItemId = null, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> UploadItemImageAsync(Guid id, Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default);
         Task<MenuItemResponse> RemoveItemImageAsync(Guid id, CancellationToken cancellationToken = default);
         Task DeleteItemAsync(Guid id, CancellationToken cancellationToken = default);

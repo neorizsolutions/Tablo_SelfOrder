@@ -313,6 +313,13 @@ namespace Tablo.Application.CounterBilling
                             "UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {0}",
                             stockItemId);
                     }
+
+                    // Reload stock-tracked items from database after acquiring row locks
+                    // so we evaluate availability against fresh committed stock counts
+                    foreach (var menuItem in menuItems.Where(m => m.StockTrackingEnabled))
+                    {
+                        await efContext.Entry(menuItem).ReloadAsync(cancellationToken);
+                    }
                 }
 
                 // Check active online reservations inside transaction

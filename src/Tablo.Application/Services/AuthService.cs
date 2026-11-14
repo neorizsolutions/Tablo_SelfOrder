@@ -68,7 +68,7 @@ namespace Tablo.Application.Services
                 throw new DomainException("User account is inactive.");
             }
 
-            if (employee.RestaurantId != null && !employee.Restaurant!.IsActive)
+            if (employee.RestaurantId != null && (employee.Restaurant is null || !employee.Restaurant.IsActive || employee.Restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active))
             {
                 throw new DomainException("Your restaurant account has been disabled by the platform administrator.");
             }
@@ -242,6 +242,12 @@ namespace Tablo.Application.Services
 
             // Generate new token pair
             var employee = dbRefreshToken.Employee;
+            if (!employee.IsActive || (employee.RestaurantId != null &&
+                (employee.Restaurant is null || !employee.Restaurant.IsActive ||
+                    employee.Restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)))
+            {
+                throw new UnauthorizedAccessException("Account access is unavailable.");
+            }
             var permissions = employee.Role.RolePermissions
                 .Select(rp => rp.Permission.Name)
                 .ToList();

@@ -190,6 +190,7 @@ export function getReceiptUrl(publicOrderToken: string): string {
 // ── Platform Admin ──────────────────────────────────────────────────────────
 
 export interface PlatformRestaurantResponse {
+  enabledModules: string[];
   id: string;
   name: string;
   address: string | null;
@@ -204,6 +205,9 @@ export interface PlatformRestaurantResponse {
   menuItemsCount: number;
   ordersCount: number;
   accessStatus: AccessStatus;
+  planName?: string | null;
+  subscriptionStartUtc?: string | null;
+  subscriptionEndUtc?: string | null;
 }
 
 export interface PagedResponse<T> {
@@ -220,7 +224,9 @@ export async function fetchPlatformRestaurants(
   search?: string,
   isActive?: boolean,
   sortBy?: string,
-  sortDirection?: string
+  sortDirection?: string,
+  accessStatus?: AccessStatus,
+  expiryStatus?: string
 ): Promise<ApiResponse<PagedResponse<PlatformRestaurantResponse>>> {
   const params = new URLSearchParams();
   params.append('page', page.toString());
@@ -229,6 +235,8 @@ export async function fetchPlatformRestaurants(
   if (isActive !== undefined) params.append('isActive', isActive.toString());
   if (sortBy) params.append('sortBy', sortBy);
   if (sortDirection) params.append('sortDirection', sortDirection);
+  if (accessStatus !== undefined) params.append('accessStatus', accessStatus.toString());
+  if (expiryStatus && expiryStatus !== 'ALL') params.append('expiryStatus', expiryStatus);
 
   return apiClient(`/platformadmin/restaurants?${params.toString()}`);
 }
@@ -262,15 +270,21 @@ export async function updateOwnerStatus(restaurantId: string, isActive: boolean)
   });
 }
 
-export async function blockRestaurantAccess(restaurantId: string): Promise<ApiResponse<boolean>> {
+export async function deletePlatformRestaurant(id: string): Promise<ApiResponse<boolean>> {
+  return apiClient<boolean>('/platformadmin/restaurants/' + encodeURIComponent(id), { method: 'DELETE' });
+}
+
+export async function blockRestaurantAccess(restaurantId: string, reason?: string): Promise<ApiResponse<boolean>> {
   return apiClient(`/platformadmin/restaurants/${restaurantId}/access/block`, {
     method: 'PUT',
+    body: JSON.stringify({ reason }),
   });
 }
 
-export async function restoreRestaurantAccess(restaurantId: string): Promise<ApiResponse<boolean>> {
+export async function restoreRestaurantAccess(restaurantId: string, reason?: string): Promise<ApiResponse<boolean>> {
   return apiClient(`/platformadmin/restaurants/${restaurantId}/access/restore`, {
     method: 'PUT',
+    body: JSON.stringify({ reason }),
   });
 }
 
@@ -281,6 +295,9 @@ export interface PlatformDashboardRestaurantDto {
   createdAtUtc: string;
   isActive: boolean;
   accessStatus: AccessStatus;
+  planName?: string | null;
+  subscriptionStartUtc?: string | null;
+  subscriptionEndUtc?: string | null;
 }
 
 export interface PlatformDashboardOrderDto {
@@ -304,6 +321,9 @@ export interface PlatformDashboardSummary {
   totalRevenue: number;
   recentRestaurants: PlatformDashboardRestaurantDto[];
   recentOrders: PlatformDashboardOrderDto[];
+  blockedRestaurants?: number;
+  expiringSoonSubscriptions?: number;
+  expiredSubscriptions?: number;
 }
 
 export async function fetchPlatformDashboardSummary(): Promise<ApiResponse<PlatformDashboardSummary>> {
@@ -525,6 +545,7 @@ export interface RestaurantModuleOverrideDto {
   overrideState: ModuleOverrideState;
   planDefault: boolean;
   effectiveEnabled: boolean;
+  effectiveReason?: string;
 }
 
 export interface RestaurantSubscriptionDetails {

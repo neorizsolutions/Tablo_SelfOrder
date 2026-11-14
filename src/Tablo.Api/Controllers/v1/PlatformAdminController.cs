@@ -57,17 +57,24 @@ namespace Tablo.Api.Controllers.v1
             return Ok(ApiResponse<bool>.Success(true, "Owner status updated successfully."));
         }
 
-        [HttpPut("restaurants/{id:guid}/access/block")]
-        public async Task<ActionResult<ApiResponse<bool>>> BlockRestaurantAccess(Guid id)
+        [HttpDelete("restaurants/{id:guid}")]
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteRestaurant(Guid id)
         {
-            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Blocked);
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Archived, "Deleted by platform admin");
+            return Ok(ApiResponse<bool>.Success(true, "Restaurant deleted."));
+        }
+
+        [HttpPut("restaurants/{id:guid}/access/block")]
+        public async Task<ActionResult<ApiResponse<bool>>> BlockRestaurantAccess(Guid id, [FromBody] UpdateAccessStatusRequest? request = null)
+        {
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Blocked, request?.Reason);
             return Ok(ApiResponse<bool>.Success(true, "Restaurant access blocked successfully."));
         }
 
         [HttpPut("restaurants/{id:guid}/access/restore")]
-        public async Task<ActionResult<ApiResponse<bool>>> RestoreRestaurantAccess(Guid id)
+        public async Task<ActionResult<ApiResponse<bool>>> RestoreRestaurantAccess(Guid id, [FromBody] UpdateAccessStatusRequest? request = null)
         {
-            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Active);
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Active, request?.Reason);
             return Ok(ApiResponse<bool>.Success(true, "Restaurant access restored successfully."));
         }
 

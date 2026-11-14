@@ -42,7 +42,7 @@ namespace Tablo.Api.Controllers.v1
         }
 
         [HttpGet("bills/{id:guid}")]
-        [RequirePermission("order.create")]
+        [RequirePermission("order.view")]
         public async Task<ActionResult<ApiResponse<CounterBillResponse>>> GetBillById(Guid id)
         {
             var response = await _counterBillingService.GetBillByIdAsync(id);
@@ -50,7 +50,7 @@ namespace Tablo.Api.Controllers.v1
         }
 
         [HttpGet("bills/by-number/{orderNumber}")]
-        [RequirePermission("order.create")]
+        [RequirePermission("order.view")]
         public async Task<ActionResult<ApiResponse<CounterBillResponse>>> GetBillByOrderNumber(string orderNumber)
         {
             var response = await _counterBillingService.GetBillByOrderNumberAsync(orderNumber);

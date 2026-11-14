@@ -13,6 +13,7 @@ namespace Tablo.Domain.Enums
         PlanStatusChanged = 9,
         RestaurantPlanAssigned = 10,
         RestaurantModuleOverrideChanged = 11,
-        PlanAppliedToRestaurants = 12
+        PlanAppliedToRestaurants = 12,
+        InventoryAdjusted = 13
     }
 }

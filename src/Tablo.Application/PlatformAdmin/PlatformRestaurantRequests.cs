@@ -20,4 +20,6 @@ namespace Tablo.Application.PlatformAdmin
     );
 
     public record UpdateOwnerStatusRequest(bool IsActive);
+
+    public record UpdateAccessStatusRequest(string? Reason = null);
 }

@@ -486,7 +486,7 @@ namespace Tablo.Application.Services
                     throw new DomainException("This restaurant is currently not accepting online orders.");
                 }
 
-                if (restaurant.AccessStatus == Tablo.Domain.Enums.AccessStatus.Blocked)
+                if (restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)
                 {
                     throw new DomainException("Ordering Currently Unavailable");
                 }
@@ -523,7 +523,7 @@ namespace Tablo.Application.Services
                     throw new DomainException("This restaurant is currently not accepting online orders.");
                 }
 
-                if (table.Restaurant.AccessStatus == Tablo.Domain.Enums.AccessStatus.Blocked)
+                if (table.Restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)
                 {
                     throw new DomainException("Ordering Currently Unavailable");
                 }

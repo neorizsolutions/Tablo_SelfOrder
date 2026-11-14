@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import type { PlatformRestaurantResponse } from '../../../services/api';
 import { fetchPlatformRestaurants, createPlatformRestaurant, AccessStatus } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
-import { PlusCircle, X, Building2, Search, XCircle } from 'lucide-react';
+import { PlusCircle, Building2, Search } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { PasswordInput } from '../../../components/ui/PasswordInput';
 import { useNavigate } from 'react-router-dom';
@@ -20,7 +20,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, ACTIVE, DISABLED
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, ACTIVE, DISABLED, BLOCKED
   const [paymentFilter, setPaymentFilter] = useState('ALL'); // ALL, CONFIGURED, NOT_CONFIGURED
   const sortBy = 'createdAt';
   const sortDirection = 'desc';
@@ -36,15 +36,34 @@ export const PlatformRestaurantsPage: React.FC = () => {
     ownerPassword: ''
   });
 
-  const loadRestaurants = React.useCallback(async () => {
+  const loadRestaurants = useCallback(async () => {
     try {
       setLoading(true);
-      const isActive = statusFilter === 'ALL' ? undefined : statusFilter === 'ACTIVE';
-      const res = await fetchPlatformRestaurants(page, pageSize, searchQuery, isActive, sortBy, sortDirection);
+      let isActive: boolean | undefined = undefined;
+      let accessStatus: AccessStatus | undefined = undefined;
+
+      if (statusFilter === 'ACTIVE') {
+        isActive = true;
+      } else if (statusFilter === 'DISABLED') {
+        isActive = false;
+      } else if (statusFilter === 'BLOCKED') {
+        accessStatus = AccessStatus.Blocked;
+      }
+
+      const res = await fetchPlatformRestaurants(
+        page,
+        pageSize,
+        searchQuery,
+        isActive,
+        sortBy,
+        sortDirection,
+        accessStatus
+      );
+
       if (res.succeeded && res.data) {
         let fetchedItems = res.data.items || [];
         
-        // Client-side fallback for payment filter since SA-1 didn't implement backend payment filtering for restaurants
+        // Client-side fallback for payment filter
         if (paymentFilter !== 'ALL') {
            fetchedItems = fetchedItems.filter(r => paymentFilter === 'CONFIGURED' ? r.hasPaymentConfigured : !r.hasPaymentConfigured);
         }
@@ -61,7 +80,6 @@ export const PlatformRestaurantsPage: React.FC = () => {
   }, [page, pageSize, searchQuery, statusFilter, paymentFilter, sortBy, sortDirection]);
 
   useEffect(() => {
-    // Add a small debounce for search query
     const delayDebounceFn = setTimeout(() => {
       loadRestaurants();
     }, 300);
@@ -82,7 +100,8 @@ export const PlatformRestaurantsPage: React.FC = () => {
       } else {
         setError(res.message || 'Failed to create restaurant');
       }
-    } catch (err) { console.error(err);
+    } catch (err) {
+      console.error(err);
       setError('An error occurred');
     } finally {
       setSaving(false);
@@ -93,13 +112,16 @@ export const PlatformRestaurantsPage: React.FC = () => {
     navigate(`/platform/restaurants/${restaurant.id}`);
   };
 
+
   return (
     <AppShell>
       <div className="space-y-8 select-none max-w-7xl mx-auto pb-10">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Restaurants</h1>
-            <p className="text-gray-500 text-sm mt-2 font-medium">Manage restaurants and platform access across TABLO.</p>
+            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Restaurant Directory</h1>
+            <p className="text-gray-500 text-sm mt-2 font-medium">
+              Manage restaurants, operational plan entitlements, and platform access across TABLO.
+            </p>
           </div>
           <Button variant="primary" onClick={() => { setError(null); setShowAddModal(true); }}>
             <PlusCircle className="w-4 h-4 mr-2" />
@@ -107,114 +129,130 @@ export const PlatformRestaurantsPage: React.FC = () => {
           </Button>
         </div>
 
-        {/* Filters */}
-        <div className="bg-white p-4 border border-gray-200 rounded-xl flex flex-col md:flex-row gap-4 shadow-sm items-center justify-between">
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <Input 
-              placeholder="Search by restaurant or owner..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 bg-gray-50 text-gray-900 border-gray-200 w-full"
-            />
-          </div>
-          
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center w-full md:w-auto">
-            <div className="flex gap-1.5 items-center bg-gray-50 p-1 rounded-lg border border-gray-100">
-              {['ALL', 'ACTIVE', 'DISABLED'].map(f => (
-                <button 
-                  key={f}
-                  onClick={() => setStatusFilter(f)}
-                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider ${statusFilter === f ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                  {f}
-                </button>
-              ))}
+        {/* Filters Panel */}
+        <div className="bg-white p-4 border border-gray-200 rounded-2xl shadow-xs space-y-3">
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="relative w-full lg:w-96">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Input 
+                placeholder="Search by restaurant name, owner, or email..." 
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 bg-gray-50 text-gray-900 border-gray-200 w-full text-xs font-medium"
+              />
             </div>
+            
+            <div className="flex flex-wrap gap-2 items-center w-full lg:w-auto">
+              {/* Status Filter */}
+              <div className="flex gap-1 items-center bg-gray-50 p-1 rounded-xl border border-gray-200">
+                {[
+                  { key: 'ALL', label: 'ALL STATUS' },
+                  { key: 'ACTIVE', label: 'ACTIVE' },
+                  { key: 'DISABLED', label: 'DISABLED' },
+                  { key: 'BLOCKED', label: 'BLOCKED' },
+                ].map(f => (
+                  <button 
+                    key={f.key}
+                    onClick={() => { setStatusFilter(f.key); setPage(1); }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all uppercase tracking-wider cursor-pointer ${
+                      statusFilter === f.key
+                        ? 'bg-white text-gray-900 shadow-2xs border border-gray-200'
+                        : 'text-gray-500 hover:text-gray-800'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
 
-            <div className="flex gap-1.5 items-center bg-gray-50 p-1 rounded-lg border border-gray-100">
-              {['ALL', 'CONFIGURED', 'NOT_CONFIGURED'].map(f => (
-                <button 
-                  key={f}
-                  onClick={() => setPaymentFilter(f)}
-                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all uppercase tracking-wider ${paymentFilter === f ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
-                >
-                  {f === 'NOT_CONFIGURED' ? 'NO PAYMENT' : f === 'CONFIGURED' ? 'PAYMENT' : 'ALL'}
-                </button>
-              ))}
+              {/* Payment Filter */}
+              <div className="flex gap-1 items-center bg-gray-50 p-1 rounded-xl border border-gray-200">
+                {[
+                  { key: 'ALL', label: 'ALL' },
+                  { key: 'CONFIGURED', label: 'PAYMENT' },
+                  { key: 'NOT_CONFIGURED', label: 'NO PAYMENT' },
+                ].map(f => (
+                  <button 
+                    key={f.key}
+                    onClick={() => { setPaymentFilter(f.key); setPage(1); }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all uppercase tracking-wider cursor-pointer ${
+                      paymentFilter === f.key
+                        ? 'bg-white text-gray-900 shadow-2xs border border-gray-200'
+                        : 'text-gray-500 hover:text-gray-800'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
+
         </div>
 
-        <Card className="border-gray-100 shadow-sm">
-          <CardHeader className="border-b border-gray-50 bg-gray-50/50 pb-4">
-            <CardTitle className="text-sm font-semibold text-gray-800">All Restaurants</CardTitle>
+        {/* Restaurants Directory Table Card */}
+        <Card className="border-gray-200 shadow-sm overflow-hidden">
+          <CardHeader className="border-b border-gray-100 bg-gray-50/50 pb-4">
+            <CardTitle className="text-sm font-bold text-gray-800">
+              Registered Restaurants ({totalCount})
+            </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {loading ? (
-              <div className="flex justify-center items-center min-h-100">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+              <div className="flex justify-center items-center min-h-[300px]">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
               </div>
             ) : items.length === 0 ? (
-              <div className="flex flex-col items-center justify-center min-h-100 text-center p-8">
-                <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4 border border-gray-100">
-                  <Building2 className="w-8 h-8 text-gray-400" />
+              <div className="flex flex-col items-center justify-center min-h-[280px] text-center p-8">
+                <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center mb-3 border border-gray-100">
+                  <Building2 className="w-7 h-7 text-gray-400" />
                 </div>
-                <h3 className="text-sm font-bold text-gray-900 mb-1">No restaurants found</h3>
-                <p className="text-sm text-gray-500 max-w-sm">Try adjusting your search query or modifying the current active filters to find what you're looking for.</p>
+                <h3 className="text-sm font-bold text-gray-900 mb-1">No restaurants match your filters</h3>
+                <p className="text-xs text-gray-500 max-w-sm">
+                  Try adjusting your search query, status toggle, or subscription expiry filter.
+                </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left whitespace-nowrap">
-                  <thead className="text-[11px] font-bold text-gray-400 bg-gray-50/80 uppercase tracking-wider">
+                  <thead className="text-[10px] font-extrabold text-gray-400 bg-gray-50/80 uppercase tracking-wider border-b border-gray-100">
                     <tr>
                       <th className="px-6 py-4">Restaurant</th>
                       <th className="px-6 py-4">Status</th>
                       <th className="px-6 py-4">Payment</th>
-                      <th className="px-6 py-4">Created At</th>
+                      <th className="px-6 py-4">Created</th>
                       <th className="px-6 py-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-gray-100">
                     {items.map((r) => (
-                      <tr key={r.id} className="hover:bg-gray-50/50 transition-colors group">
+                      <tr key={r.id} className="hover:bg-gray-50/60 transition-colors group">
                         <td className="px-6 py-4">
-                          <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-full bg-linear-to-br from-green-50 to-emerald-50 flex items-center justify-center text-green-700 font-bold text-sm shrink-0 border border-green-100">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-9 h-9 rounded-xl bg-linear-to-br from-emerald-50 to-teal-50 flex items-center justify-center text-emerald-800 font-extrabold text-xs shrink-0 border border-emerald-100">
                               {r.name.substring(0, 2).toUpperCase()}
                             </div>
                             <div>
-                              <p className="font-semibold text-gray-900 text-sm">{r.name}</p>
-                              <p className="text-xs text-gray-500 font-medium mt-0.5">{r.ownerEmail}</p>
+                              <p className="font-bold text-gray-900 text-sm">{r.name}</p>
+                              <p className="text-xs text-gray-500 font-medium">{r.ownerEmail}</p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-6 py-4">
-                          <div className="flex flex-col gap-1.5 items-start">
-                            <Badge variant={r.isActive ? 'emerald' : 'slate'} size="sm">
-                              {r.isActive ? 'ACTIVE' : 'DISABLED'}
-                            </Badge>
-                            {r.accessStatus === AccessStatus.Blocked && (
-                              <Badge variant="rose" size="sm" className="flex items-center gap-1">
-                                <XCircle className="w-3 h-3" /> BLOCKED
-                              </Badge>
-                            )}
-                          </div>
-                        </td>
+                        <td className="px-6 py-4"><Badge variant={r.accessStatus === AccessStatus.Blocked ? "rose" : "slate"}>{r.accessStatus === AccessStatus.Blocked ? "Blocked" : r.isActive ? "Active" : "Disabled"}</Badge></td>
                         <td className="px-6 py-4">
                           {r.hasPaymentConfigured ? (
-                            <span className="text-xs font-bold text-gray-600 bg-gray-100 px-2.5 py-1 rounded-md border border-gray-200">
+                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                               Configured
                             </span>
                           ) : (
-                            <span className="text-xs font-bold text-gray-400">Not configured</span>
+                            <span className="text-xs font-semibold text-gray-400">Not configured</span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-[13px] font-medium text-gray-500">
+                        <td className="px-6 py-4 text-xs font-medium text-gray-500">
                           {new Date(r.createdAtUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <Button variant="outline" size="sm" onClick={() => openManageModal(r)} className="opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100">
+                          <Button variant="outline" size="sm" onClick={() => openManageModal(r)} className="font-semibold text-xs">
                             Manage
                           </Button>
                         </td>
@@ -227,34 +265,32 @@ export const PlatformRestaurantsPage: React.FC = () => {
             
             {/* Pagination Controls */}
             {!loading && totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/30 px-6 py-4">
+              <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/40 px-6 py-4">
                 <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-[13px] text-gray-500 font-medium">
+                    <p className="text-xs text-gray-500 font-medium">
                       Showing <span className="font-bold text-gray-900">{(page - 1) * pageSize + 1}</span> to <span className="font-bold text-gray-900">{Math.min(page * pageSize, totalCount)}</span> of{' '}
                       <span className="font-bold text-gray-900">{totalCount}</span> results
                     </p>
                   </div>
                   <div>
-                    <nav className="isolate inline-flex -space-x-px rounded-lg shadow-sm" aria-label="Pagination">
+                    <nav className="isolate inline-flex -space-x-px rounded-lg shadow-2xs" aria-label="Pagination">
                       <button
                         onClick={() => setPage(p => Math.max(1, p - 1))}
                         disabled={page === 1}
-                        className="relative inline-flex items-center rounded-l-lg px-3 py-2 text-gray-400 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 transition-colors"
+                        className="relative inline-flex items-center rounded-l-lg px-3 py-1.5 text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 disabled:opacity-40 transition-colors text-xs font-bold"
                       >
-                        <span className="sr-only">Previous</span>
-                        &larr;
+                        Previous
                       </button>
-                      <span className="relative inline-flex items-center px-4 py-2 text-sm font-bold text-gray-700 ring-1 ring-inset ring-gray-200 bg-white focus:outline-offset-0">
+                      <span className="relative inline-flex items-center px-3.5 py-1.5 text-xs font-bold text-gray-700 ring-1 ring-inset ring-gray-200 bg-white">
                         {page} / {totalPages}
                       </span>
                       <button
                         onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                         disabled={page === totalPages}
-                        className="relative inline-flex items-center rounded-r-lg px-3 py-2 text-gray-400 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 transition-colors"
+                        className="relative inline-flex items-center rounded-r-lg px-3 py-1.5 text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50 disabled:opacity-40 transition-colors text-xs font-bold"
                       >
-                        <span className="sr-only">Next</span>
-                        &rarr;
+                        Next
                       </button>
                     </nav>
                   </div>
@@ -264,82 +300,76 @@ export const PlatformRestaurantsPage: React.FC = () => {
           </CardContent>
         </Card>
 
+        {/* Add Restaurant Modal */}
         {showAddModal && (
-          <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
-            <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-md overflow-hidden relative shadow-2xl">
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="absolute top-4 right-4 text-gray-500 hover:text-gray-900 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+          <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+              <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <h2 className="text-lg font-bold text-gray-900">Add New Restaurant</h2>
+                <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-900 font-bold">
+                  ✕
+                </button>
+              </div>
               <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
-                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-green-600" /> Add Restaurant
-                </h3>
                 {error && (
-                  <div className="bg-red-50 border border-red-200 text-red-600 p-3 rounded-xl text-xs font-semibold text-center">
+                  <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium">
                     {error}
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Restaurant Name</label>
+                  <label className="text-xs font-bold text-gray-600 uppercase">Restaurant Name</label>
                   <Input
                     required
                     value={addForm.restaurantName}
-                    onChange={e => setAddForm({...addForm, restaurantName: e.target.value})}
-                    placeholder="Tablo Demo Café"
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
+                    onChange={e => setAddForm({ ...addForm, restaurantName: e.target.value })}
+                    className="bg-gray-50 text-xs"
+                    placeholder="e.g. Chai & Samosa Co."
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Owner Username</label>
+                  <label className="text-xs font-bold text-gray-600 uppercase">Owner Username</label>
                   <Input
                     required
                     value={addForm.ownerUsername}
-                    onChange={e => setAddForm({...addForm, ownerUsername: e.target.value})}
-                    placeholder="demoowner"
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
+                    onChange={e => setAddForm({ ...addForm, ownerUsername: e.target.value })}
+                    className="bg-gray-50 text-xs"
+                    placeholder="e.g. rahul_admin"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Owner Email</label>
+                  <label className="text-xs font-bold text-gray-600 uppercase">Owner Email</label>
                   <Input
                     type="email"
                     required
                     value={addForm.ownerEmail}
-                    onChange={e => setAddForm({...addForm, ownerEmail: e.target.value})}
-                    placeholder="owner@tablodemo.com"
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
+                    onChange={e => setAddForm({ ...addForm, ownerEmail: e.target.value })}
+                    className="bg-gray-50 text-xs"
+                    placeholder="e.g. rahul@example.com"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-gray-400">Owner Password</label>
+                  <label className="text-xs font-bold text-gray-600 uppercase">Initial Password</label>
                   <PasswordInput
                     required
                     value={addForm.ownerPassword}
-                    onChange={e => setAddForm({...addForm, ownerPassword: e.target.value})}
-                    placeholder="••••••••"
-                    className="w-full bg-gray-50 text-gray-900 border-gray-200"
+                    onChange={e => setAddForm({ ...addForm, ownerPassword: e.target.value })}
+                    className="bg-gray-50 text-xs"
+                    placeholder="Min 8 characters"
                   />
                 </div>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={saving}
-                  className="w-full mt-4"
-                >
-                  {saving ? 'Creating...' : 'Create Restaurant'}
-                </Button>
+                <div className="pt-4 flex justify-end gap-3 border-t border-gray-100">
+                  <Button type="button" variant="outline" onClick={() => setShowAddModal(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="primary" disabled={saving} className="font-bold">
+                    {saving ? 'Creating...' : 'Create Restaurant'}
+                  </Button>
+                </div>
               </form>
             </div>
           </div>
         )}
-
-
-
       </div>
     </AppShell>
   );
 };
-

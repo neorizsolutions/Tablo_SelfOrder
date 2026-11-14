@@ -47,6 +47,7 @@ namespace Tablo.Infrastructure.Persistence.Configurations
             builder.HasIndex(p => p.OrderId);
             builder.HasIndex(p => p.RestaurantId);
             builder.HasIndex(p => p.TransactionId);
+            builder.HasIndex(p => new { p.RestaurantId, p.TransactionId }).IsUnique();
 
             // Relationships
             builder.HasOne(p => p.Order)
