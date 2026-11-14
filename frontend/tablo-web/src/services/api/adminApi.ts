@@ -352,6 +352,13 @@ export const adminApi = {
   },
 
   // ── Settings ─────────────────────────────────────────────────────────────
+  async setOrderingStatus(enabled: boolean): Promise<ApiResponse<boolean>> {
+    return apiClient<boolean>('/settings/ordering-status', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
   async getSettings(): Promise<ApiResponse<RestaurantSettings>> {
     return apiClient<RestaurantSettings>('/settings');
   },

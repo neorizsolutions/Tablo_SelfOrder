@@ -143,6 +143,9 @@ namespace Tablo.Application.CounterBilling
                 throw new DomainException("Order must contain at least one item.");
             }
 
+            if (request.FulfillmentType is not (null or FulfillmentType.DineIn or FulfillmentType.Pickup))
+                throw new DomainException("Select dine in or takeaway.");
+
             if (request.Items.Any(i => i.Quantity <= 0))
             {
                 throw new DomainException("Item quantities must be greater than zero.");
@@ -363,7 +366,7 @@ namespace Tablo.Application.CounterBilling
                     Status = OrderStatus.Paid,
                     PaymentStatus = PaymentStatus.Paid,
                     Channel = OrderChannel.Counter,
-                    FulfillmentType = FulfillmentType.Pickup,
+                    FulfillmentType = request.FulfillmentType ?? FulfillmentType.Pickup,
                     Subtotal = subtotal,
                     Discount = 0.00m,
                     Tax = tax,
@@ -417,6 +420,7 @@ namespace Tablo.Application.CounterBilling
                 return new CounterBillResponse
                 {
                     OrderId = order.Id,
+                    FulfillmentType = order.FulfillmentType.ToString(),
                     OrderNumber = order.OrderNumber,
                     PublicOrderToken = order.PublicOrderToken,
                     RestaurantId = tenantId,
@@ -546,6 +550,7 @@ namespace Tablo.Application.CounterBilling
             return new CounterBillResponse
             {
                 OrderId = order.Id,
+                FulfillmentType = order.FulfillmentType.ToString(),
                 OrderNumber = order.OrderNumber,
                 PublicOrderToken = order.PublicOrderToken,
                 RestaurantId = order.RestaurantId,

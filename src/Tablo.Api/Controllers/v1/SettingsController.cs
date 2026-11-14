@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
@@ -28,6 +29,18 @@ namespace Tablo.Api.Controllers.v1
         {
             var response = await _restaurantService.GetSettingsAsync();
             return Ok(ApiResponse<RestaurantSettingsResponse>.Success(response, "Restaurant settings retrieved successfully."));
+        }
+
+        public record SetOrderingStatusRequest(bool Enabled);
+
+        [HttpPut("ordering-status")]
+        [RequirePermission("settings.manage")]
+        [RequireRestaurantModule(Tablo.Domain.Common.AppModules.OnlineOrdering)]
+        public async Task<ActionResult<ApiResponse<bool>>> SetOrderingStatus(
+            [FromBody] SetOrderingStatusRequest request, CancellationToken cancellationToken)
+        {
+            var enabled = await _restaurantService.SetOrderingEnabledAsync(request.Enabled, cancellationToken);
+            return Ok(ApiResponse<bool>.Success(enabled, "Online ordering status updated."));
         }
 
         [HttpPut]

@@ -5,6 +5,7 @@ namespace Tablo.Application.CounterBilling
 {
     public class CounterBillResponse
     {
+        public string? FulfillmentType { get; set; }
         public Guid OrderId { get; set; }
         public string OrderNumber { get; set; } = string.Empty;
         public string PublicOrderToken { get; set; } = string.Empty;
