@@ -101,6 +101,46 @@ namespace Tablo.UnitTests
         }
 
         [Fact]
+        public async Task CreatePaymentIntentAsync_WhenSameTransactionIdAlreadyExists_DoesNotCreateDuplicatePaymentRecord()
+        {
+            // Arrange
+            var tenantId = Guid.NewGuid();
+            _fakeTenant.Set(tenantId);
+            _providerFactory.Provider.FixedTransactionId = "TXN_RETRY_IDEMPOTENT_123";
+
+            var order = new Order
+            {
+                Id = Guid.NewGuid(),
+                Total = 150.00m,
+                RestaurantId = tenantId,
+                Status = OrderStatus.PendingPayment,
+                PaymentStatus = PaymentStatus.Pending
+            };
+            var settings = new RestaurantSettings
+            {
+                RestaurantId = tenantId,
+                Currency = "INR"
+            };
+
+            await _dbContext.Orders.AddAsync(order);
+            await _dbContext.RestaurantSettings.AddAsync(settings);
+            await _dbContext.SaveChangesAsync();
+
+            // Act 1: Initial creation
+            var res1 = await _paymentService.CreatePaymentIntentAsync(order.Id, "MockGateway");
+
+            // Act 2: Retry returning the exact same underlying transaction ID
+            var res2 = await _paymentService.CreatePaymentIntentAsync(order.Id, "MockGateway");
+
+            // Assert: Exactly 1 payment row exists in the database
+            res1.TransactionId.Should().Be("TXN_RETRY_IDEMPOTENT_123");
+            res2.TransactionId.Should().Be("TXN_RETRY_IDEMPOTENT_123");
+
+            var payments = await _dbContext.Payments.Where(p => p.TransactionId == "TXN_RETRY_IDEMPOTENT_123").ToListAsync();
+            payments.Should().HaveCount(1);
+        }
+
+        [Fact]
         public async Task ProcessWebhookAsync_ShouldUpdatePaymentAndOrderToPaid_WhenSignatureAndPayloadAreValid()
         {
             // Arrange
@@ -426,19 +466,23 @@ namespace Tablo.UnitTests
 
         private class FakePaymentProviderFactory : IPaymentProviderFactory
         {
+            public FakePaymentProvider Provider { get; } = new FakePaymentProvider();
+
             public IPaymentProvider GetProvider(string gatewayName)
             {
-                return new FakePaymentProvider();
+                return Provider;
             }
         }
 
         private class FakePaymentProvider : IPaymentProvider
         {
             public string GatewayName => "MockGateway";
+            public string? FixedTransactionId { get; set; }
 
             public Task<PaymentIntentResponse> CreatePaymentIntentAsync(Order order, RestaurantSettings settings, CancellationToken cancellationToken = default)
             {
-                return Task.FromResult(new PaymentIntentResponse(order.Id, $"TXN_{Guid.NewGuid()}", order.Total, settings.Currency, GatewayName, "Pending"));
+                var txnId = FixedTransactionId ?? $"TXN_{Guid.NewGuid()}";
+                return Task.FromResult(new PaymentIntentResponse(order.Id, txnId, order.Total, settings.Currency, GatewayName, "Pending"));
             }
 
             public Task<WebhookEventResult> ParseWebhookEventAsync(string payload)

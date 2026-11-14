@@ -153,7 +153,7 @@ namespace Tablo.Infrastructure.Services.Logging
                 // Ensure Level is parsed if CloudWatch Insights missed it
                 if (string.IsNullOrEmpty(response.Level) && jsonDoc.RootElement.TryGetProperty("Level", out var levelElement))
                 {
-                    response.Level = levelElement.GetString();
+                    response.Level = levelElement.GetString() ?? string.Empty;
                 }
                 
                 if (jsonDoc.RootElement.TryGetProperty("RenderedMessage", out var msgElement) || jsonDoc.RootElement.TryGetProperty("MessageTemplate", out msgElement))

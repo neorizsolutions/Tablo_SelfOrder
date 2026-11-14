@@ -4,9 +4,11 @@ import { fetchPlatformDashboardSummary, AccessStatus } from '../../../services/a
 import type { PlatformDashboardSummary } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
-import { Building2, ShoppingBag, DollarSign, XCircle } from 'lucide-react';
+import { Building2, DollarSign, XCircle, ShieldAlert } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 export const PlatformDashboardPage: React.FC = () => {
+  const navigate = useNavigate();
   const [summary, setSummary] = useState<PlatformDashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,8 @@ export const PlatformDashboardPage: React.FC = () => {
       } else {
         setError('Failed to load dashboard data.');
       }
-    } catch (err) { console.error(err);
+    } catch (err) {
+      console.error(err);
       setError('An error occurred while fetching dashboard data.');
     } finally {
       setLoading(false);
@@ -35,7 +38,7 @@ export const PlatformDashboardPage: React.FC = () => {
     return (
       <AppShell>
         <div className="flex justify-center items-center min-h-[400px]">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
         </div>
       </AppShell>
     );
@@ -58,12 +61,12 @@ export const PlatformDashboardPage: React.FC = () => {
       <div className="space-y-8 select-none max-w-7xl mx-auto pb-10">
         <div className="mb-8">
           <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Platform Overview</h1>
-          <p className="text-gray-500 text-sm mt-2 font-medium">Monitor restaurants, orders and platform activity across TABLO.</p>
+          <p className="text-gray-500 text-sm mt-2 font-medium">Monitor restaurants, orders and platform health across TABLO.</p>
         </div>
 
-        {/* KPIs */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          
+        {/* KPIs Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Total Revenue */}
           <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200">
             <CardContent className="p-6">
               <div className="flex items-start justify-between">
@@ -81,6 +84,7 @@ export const PlatformDashboardPage: React.FC = () => {
             </CardContent>
           </Card>
 
+          {/* Today's Revenue */}
           <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200">
             <CardContent className="p-6">
               <div className="flex items-start justify-between">
@@ -98,45 +102,41 @@ export const PlatformDashboardPage: React.FC = () => {
             </CardContent>
           </Card>
 
-          <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200">
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Total Orders</p>
-                  <div className="flex items-baseline gap-2">
-                    <p className="text-3xl font-bold text-gray-900">{(summary.totalOrdersCount ?? 0).toLocaleString('en-IN')}</p>
+          {/* Restaurants & Status */}
+          <div onClick={() => navigate('/platform/restaurants')} className="cursor-pointer">
+            <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200 h-full">
+              <CardContent className="p-6">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Restaurants</p>
+                    <div className="flex items-baseline gap-2">
+                      <p className="text-3xl font-bold text-gray-900">{summary.totalRestaurants}</p>
+                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                        {summary.activeRestaurants} active
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-2">
+                      {(summary.blockedRestaurants ?? 0) > 0 ? (
+                        <span className="text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200 flex items-center gap-1">
+                          <ShieldAlert className="w-3 h-3" /> {summary.blockedRestaurants} blocked
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium text-gray-400">0 blocked restaurants</span>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-[11px] font-medium text-gray-400 mt-2">Lifetime valid orders</p>
+                  <div className="p-3 bg-gray-50 text-gray-600 rounded-xl border border-gray-200">
+                    <Building2 className="w-5 h-5" />
+                  </div>
                 </div>
-                <div className="p-3 bg-blue-50 text-blue-600 rounded-xl border border-blue-100">
-                  <ShoppingBag className="w-5 h-5" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </div>
 
-          <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200">
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Restaurants</p>
-                  <div className="flex items-baseline gap-2">
-                    <p className="text-3xl font-bold text-gray-900">{summary.totalRestaurants}</p>
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-100">
-                      {summary.activeRestaurants} active
-                    </span>
-                  </div>
-                  <p className="text-[11px] font-medium text-gray-400 mt-2">Total registered</p>
-                </div>
-                <div className="p-3 bg-gray-50 text-gray-600 rounded-xl border border-gray-200">
-                  <Building2 className="w-5 h-5" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
 
         </div>
 
+        {/* Recent Activity Sections */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Recent Restaurants */}
           <Card className="border border-gray-100 shadow-sm">
@@ -151,9 +151,13 @@ export const PlatformDashboardPage: React.FC = () => {
               ) : (
                 <div className="divide-y divide-gray-50">
                   {summary.recentRestaurants.map(r => (
-                    <div key={r.id} className="p-4 hover:bg-gray-50/80 transition-colors flex justify-between items-center group">
+                    <div
+                      key={r.id}
+                      onClick={() => navigate(`/platform/restaurants/${r.id}`)}
+                      className="p-4 hover:bg-gray-50/80 transition-colors flex justify-between items-center group cursor-pointer"
+                    >
                       <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-50 to-purple-50 flex items-center justify-center text-indigo-700 font-bold text-sm shrink-0 border border-indigo-100">
+                        <div className="w-10 h-10 rounded-full bg-linear-to-br from-indigo-50 to-purple-50 flex items-center justify-center text-indigo-700 font-bold text-sm shrink-0 border border-indigo-100">
                           {r.name.substring(0, 2).toUpperCase()}
                         </div>
                         <div>
@@ -167,7 +171,7 @@ export const PlatformDashboardPage: React.FC = () => {
                             {r.isActive ? 'ACTIVE' : 'DISABLED'}
                           </Badge>
                           {r.accessStatus === AccessStatus.Blocked && (
-                            <Badge variant="rose" size="sm" className="flex items-center gap-1">
+                            <Badge variant="rose" size="sm" className="flex items-center gap-1 font-bold">
                               <XCircle className="w-3 h-3" /> BLOCKED
                             </Badge>
                           )}
@@ -203,7 +207,7 @@ export const PlatformDashboardPage: React.FC = () => {
                         <p className="text-sm font-bold text-emerald-600">₹{o.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       </div>
                       <div className="text-right flex flex-col items-end gap-1.5">
-                        <Badge variant={o.status === 'Paid' ? 'green' : 'slate'} size="sm">
+                        <Badge variant={o.status === 'Paid' ? 'emerald' : 'slate'} size="sm">
                           {o.status}
                         </Badge>
                         <p className="text-[11px] font-medium text-gray-400">{new Date(o.createdAtUtc).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>

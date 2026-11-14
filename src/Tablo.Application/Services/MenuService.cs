@@ -8,6 +8,7 @@ using System.IO;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Menu;
 using Tablo.Domain.Entities;
+using Tablo.Domain.Enums;
 using Tablo.Domain.Exceptions;
 
 namespace Tablo.Application.Services
@@ -17,12 +18,21 @@ namespace Tablo.Application.Services
         private readonly IApplicationDbContext _context;
         private readonly ICurrentTenant _currentTenant;
         private readonly IStorageService _storageService;
+        private readonly ICurrentUser? _currentUser;
+        private readonly IInventoryNotifier? _inventoryNotifier;
 
-        public MenuService(IApplicationDbContext context, ICurrentTenant currentTenant, IStorageService storageService)
+        public MenuService(
+            IApplicationDbContext context,
+            ICurrentTenant currentTenant,
+            IStorageService storageService,
+            ICurrentUser? currentUser = null,
+            IInventoryNotifier? inventoryNotifier = null)
         {
             _context = context;
             _currentTenant = currentTenant;
             _storageService = storageService;
+            _currentUser = currentUser;
+            _inventoryNotifier = inventoryNotifier;
         }
 
         private Guid GetRequiredTenantId()
@@ -268,11 +278,41 @@ namespace Tablo.Application.Services
                 .ThenBy(i => i.Name)
                 .ToListAsync(cancellationToken);
 
+            var itemIds = items.Select(i => i.Id).ToList();
+            var activeReservationsByItem = await _context.StockReservations
+                .AsNoTracking()
+                .Where(r => itemIds.Contains(r.MenuItemId) && r.ExpiresAtUtc > DateTime.UtcNow)
+                .GroupBy(r => r.MenuItemId)
+                .Select(g => new { MenuItemId = g.Key, TotalReserved = g.Sum(r => r.Quantity) })
+                .ToDictionaryAsync(x => x.MenuItemId, x => x.TotalReserved, cancellationToken);
+
             var responses = new List<MenuItemResponse>();
-            foreach(var i in items)
+            foreach (var i in items)
             {
                 var imageUrl = await GetImageUrlAsync(i.Image);
-                responses.Add(new MenuItemResponse(i.Id, i.RestaurantId, i.MenuCategoryId, i.Name, i.Description, i.Price, imageUrl, i.IsAvailable, i.IsActive, i.DisplayOrder, i.StockTrackingEnabled, i.StockQuantity, i.LowStockThreshold, i.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>()));
+                int reserved = activeReservationsByItem.TryGetValue(i.Id, out var rQty) ? rQty : 0;
+                int? available = i.StockTrackingEnabled && i.StockQuantity.HasValue
+                    ? Math.Max(0, i.StockQuantity.Value - reserved)
+                    : i.StockQuantity;
+
+                responses.Add(new MenuItemResponse(
+                    i.Id,
+                    i.RestaurantId,
+                    i.MenuCategoryId,
+                    i.Name,
+                    i.Description,
+                    i.Price,
+                    imageUrl,
+                    i.IsAvailable,
+                    i.IsActive,
+                    i.DisplayOrder,
+                    i.StockTrackingEnabled,
+                    i.StockQuantity,
+                    i.LowStockThreshold,
+                    i.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>(),
+                    ReservedQuantity: reserved,
+                    AvailableQuantity: available
+                ));
             }
 
             return responses;
@@ -290,8 +330,34 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Menu item not found.");
             }
 
+            int reserved = await _context.StockReservations
+                .AsNoTracking()
+                .Where(r => r.MenuItemId == item.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                .SumAsync(r => r.Quantity, cancellationToken);
+
+            int? available = item.StockTrackingEnabled && item.StockQuantity.HasValue
+                ? Math.Max(0, item.StockQuantity.Value - reserved)
+                : item.StockQuantity;
+
             var imageUrl = await GetImageUrlAsync(item.Image);
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, item.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>());
+            return new MenuItemResponse(
+                item.Id,
+                item.RestaurantId,
+                item.MenuCategoryId,
+                item.Name,
+                item.Description,
+                item.Price,
+                imageUrl,
+                item.IsAvailable,
+                item.IsActive,
+                item.DisplayOrder,
+                item.StockTrackingEnabled,
+                item.StockQuantity,
+                item.LowStockThreshold,
+                item.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>(),
+                ReservedQuantity: reserved,
+                AvailableQuantity: available
+            );
         }
 
         public async Task<MenuItemResponse> UpdateItemAsync(Guid id, UpdateMenuItemRequest request, CancellationToken cancellationToken = default)
@@ -339,8 +405,189 @@ namespace Tablo.Application.Services
 
             var modifiers = await _context.MenuItemModifiers.Where(m => m.MenuItemId == item.Id).ToListAsync(cancellationToken);
 
+            int reserved = await _context.StockReservations
+                .AsNoTracking()
+                .Where(r => r.MenuItemId == item.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                .SumAsync(r => r.Quantity, cancellationToken);
+
+            int? available = item.StockTrackingEnabled && item.StockQuantity.HasValue
+                ? Math.Max(0, item.StockQuantity.Value - reserved)
+                : item.StockQuantity;
+
             var imageUrl = await GetImageUrlAsync(item.Image);
-            return new MenuItemResponse(item.Id, item.RestaurantId, item.MenuCategoryId, item.Name, item.Description, item.Price, imageUrl, item.IsAvailable, item.IsActive, item.DisplayOrder, item.StockTrackingEnabled, item.StockQuantity, item.LowStockThreshold, modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)));
+            return new MenuItemResponse(
+                item.Id,
+                item.RestaurantId,
+                item.MenuCategoryId,
+                item.Name,
+                item.Description,
+                item.Price,
+                imageUrl,
+                item.IsAvailable,
+                item.IsActive,
+                item.DisplayOrder,
+                item.StockTrackingEnabled,
+                item.StockQuantity,
+                item.LowStockThreshold,
+                modifiers.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)),
+                ReservedQuantity: reserved,
+                AvailableQuantity: available
+            );
+        }
+
+        public async Task<MenuItemResponse> AdjustStockAsync(Guid id, AdjustStockRequest request, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var item = await _context.MenuItems
+                .Include(i => i.Modifiers)
+                .FirstOrDefaultAsync(i => i.Id == id && i.RestaurantId == tenantId, cancellationToken);
+
+            if (item == null)
+            {
+                throw new KeyNotFoundException("Menu item not found.");
+            }
+
+            int previousQuantity = item.StockQuantity ?? 0;
+            int newQuantity;
+
+            if (request.NewQuantity.HasValue)
+            {
+                if (request.NewQuantity.Value < 0)
+                {
+                    throw new DomainException("Stock quantity cannot be negative.");
+                }
+                newQuantity = request.NewQuantity.Value;
+            }
+            else if (request.Delta.HasValue)
+            {
+                newQuantity = previousQuantity + request.Delta.Value;
+                if (newQuantity < 0)
+                {
+                    throw new DomainException($"Cannot reduce stock below 0. Current on-hand is {previousQuantity}, requested delta is {request.Delta.Value}.");
+                }
+            }
+            else
+            {
+                throw new DomainException("Either NewQuantity or Delta must be specified.");
+            }
+
+            int delta = newQuantity - previousQuantity;
+            item.StockQuantity = newQuantity;
+            item.StockTrackingEnabled = true;
+            item.LastModifiedUtc = DateTime.UtcNow;
+
+            // Record adjustment event to AuditLogs
+            var actorUserId = _currentUser?.Id ?? Guid.Empty;
+            var actorRole = _currentUser?.Role ?? "Staff";
+            var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Restock / Manual Adjustment" : request.Reason.Trim();
+
+            var auditLog = new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = actorUserId,
+                ActorRole = actorRole,
+                Action = AuditAction.InventoryAdjusted,
+                RestaurantId = tenantId,
+                TimestampUtc = DateTime.UtcNow,
+                Reason = reason,
+                Details = $"Item '{item.Name}': [On-Hand: {previousQuantity} -> {newQuantity} (Delta: {(delta >= 0 ? "+" : "")}{delta})]{(string.IsNullOrWhiteSpace(request.Notes) ? "" : $" Notes: {request.Notes.Trim()}")}"
+            };
+
+            await _context.AuditLogs.AddAsync(auditLog, cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            // Calculate active reservations
+            int reserved = await _context.StockReservations
+                .AsNoTracking()
+                .Where(r => r.MenuItemId == item.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                .SumAsync(r => r.Quantity, cancellationToken);
+
+            int available = Math.Max(0, newQuantity - reserved);
+
+            // Broadcast real-time availability via SignalR
+            if (_inventoryNotifier != null)
+            {
+                var activeResQuery = await _context.StockReservations
+                    .Where(r => r.MenuItemId == item.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                    .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc))
+                    .ToListAsync(cancellationToken);
+
+                await _inventoryNotifier.NotifyAvailabilityChangedAsync(tenantId, item.Id, available, activeResQuery);
+            }
+
+            var imageUrl = await GetImageUrlAsync(item.Image);
+            return new MenuItemResponse(
+                item.Id,
+                item.RestaurantId,
+                item.MenuCategoryId,
+                item.Name,
+                item.Description,
+                item.Price,
+                imageUrl,
+                item.IsAvailable,
+                item.IsActive,
+                item.DisplayOrder,
+                item.StockTrackingEnabled,
+                item.StockQuantity,
+                item.LowStockThreshold,
+                item.Modifiers?.Select(m => new MenuModifierResponse(m.Id, m.MenuItemId, m.Name, m.Price, m.IsActive)) ?? Enumerable.Empty<MenuModifierResponse>(),
+                ReservedQuantity: reserved,
+                AvailableQuantity: available
+            );
+        }
+
+        public async Task<IEnumerable<StockAdjustmentLogResponse>> GetStockAdjustmentsAsync(Guid? menuItemId = null, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var query = _context.AuditLogs
+                .AsNoTracking()
+                .Where(l => l.RestaurantId == tenantId && l.Action == AuditAction.InventoryAdjusted);
+
+            var logs = await query
+                .OrderByDescending(l => l.TimestampUtc)
+                .Take(100)
+                .ToListAsync(cancellationToken);
+
+            var result = new List<StockAdjustmentLogResponse>();
+            foreach (var log in logs)
+            {
+                string itemName = "Menu Item";
+                int prev = 0;
+                int next = 0;
+                int delta = 0;
+                string? notes = null;
+
+                if (!string.IsNullOrWhiteSpace(log.Details))
+                {
+                    var match = System.Text.RegularExpressions.Regex.Match(log.Details, @"Item '([^']+)': \[On-Hand: (\d+) -> (\d+) \(Delta: ([+-]?\d+)\)\](?: Notes: (.*))?");
+                    if (match.Success)
+                    {
+                        itemName = match.Groups[1].Value;
+                        int.TryParse(match.Groups[2].Value, out prev);
+                        int.TryParse(match.Groups[3].Value, out next);
+                        int.TryParse(match.Groups[4].Value, out delta);
+                        if (match.Groups.Count > 5 && !string.IsNullOrWhiteSpace(match.Groups[5].Value))
+                        {
+                            notes = match.Groups[5].Value.Trim();
+                        }
+                    }
+                }
+
+                result.Add(new StockAdjustmentLogResponse(
+                    log.Id,
+                    menuItemId ?? Guid.Empty,
+                    itemName,
+                    prev,
+                    next,
+                    delta,
+                    log.Reason ?? "Manual Adjustment",
+                    notes,
+                    log.ActorRole,
+                    log.TimestampUtc
+                ));
+            }
+
+            return result;
         }
 
         public async Task<MenuItemResponse> ActivateItemAsync(Guid id, CancellationToken cancellationToken = default)
@@ -620,7 +867,7 @@ namespace Tablo.Application.Services
                     throw new DomainException("This restaurant is currently not accepting online orders.");
                 }
 
-                if (restaurant.AccessStatus == Tablo.Domain.Enums.AccessStatus.Blocked)
+                if (restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)
                 {
                     throw new DomainException("Ordering Currently Unavailable");
                 }
@@ -651,7 +898,7 @@ namespace Tablo.Application.Services
                     throw new DomainException("This restaurant is currently not accepting online orders.");
                 }
 
-                if (table.Restaurant.AccessStatus == Tablo.Domain.Enums.AccessStatus.Blocked)
+                if (table.Restaurant.AccessStatus != Tablo.Domain.Enums.AccessStatus.Active)
                 {
                     throw new DomainException("Ordering Currently Unavailable");
                 }

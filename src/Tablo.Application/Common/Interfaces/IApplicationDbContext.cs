@@ -23,8 +23,9 @@ namespace Tablo.Application.Common.Interfaces
         DbSet<Payment> Payments { get; }
         DbSet<StockReservation> StockReservations { get; }
         DbSet<AuditLog> AuditLogs { get; }
-        
-
+        DbSet<RestaurantModule> RestaurantModules { get; }
+        DbSet<SubscriptionPlan> SubscriptionPlans { get; }
+        DbSet<SubscriptionPlanModule> SubscriptionPlanModules { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }

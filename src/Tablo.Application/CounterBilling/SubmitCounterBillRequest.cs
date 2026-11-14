@@ -1,0 +1,14 @@
+using System.Collections.Generic;
+
+namespace Tablo.Application.CounterBilling
+{
+    public class SubmitCounterBillRequest
+    {
+        public List<CounterBillItemRequest> Items { get; set; } = new();
+        public decimal AmountTendered { get; set; }
+        public string? CustomerName { get; set; }
+        public string? CustomerPhone { get; set; }
+        public string IdempotencyKey { get; set; } = string.Empty;
+    }
+}
+

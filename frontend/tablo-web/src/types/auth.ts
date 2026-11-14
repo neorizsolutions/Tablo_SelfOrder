@@ -10,6 +10,7 @@ export interface UserDto {
 export interface TenantDto {
   id: string;
   name: string;
+  enabledModules?: string[];
 }
 
 export interface LoginRequest {
@@ -34,6 +35,7 @@ export interface MeResponse {
   restaurantName: string | null;
   role: UserRole;
   permissions: string[];
+  enabledModules?: string[];
 }
 
 export interface RefreshTokenRequest {

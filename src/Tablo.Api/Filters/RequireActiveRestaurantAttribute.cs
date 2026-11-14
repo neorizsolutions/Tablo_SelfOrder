@@ -25,7 +25,7 @@ namespace Tablo.Api.Filters
                         .IgnoreQueryFilters()
                         .FirstOrDefaultAsync(r => r.Id == currentTenant.Id.Value);
 
-                    if (restaurant != null && restaurant.AccessStatus == AccessStatus.Blocked)
+                    if (restaurant != null && restaurant.AccessStatus != AccessStatus.Active)
                     {
                         var response = ApiResponse<object>.Failure("Your account access has been blocked by the platform administrator.");
                         context.Result = new ObjectResult(response) { StatusCode = 403 };

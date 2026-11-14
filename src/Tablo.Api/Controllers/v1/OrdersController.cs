@@ -8,14 +8,15 @@ using Tablo.Api.Common;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Common.Models;
 using Tablo.Application.Orders;
-
 using Tablo.Api.Filters;
+using Tablo.Domain.Common;
 
 namespace Tablo.Api.Controllers.v1
 {
     [ApiVersion("1.0")]
     [Authorize]
     [RequireActiveRestaurant]
+    [RequireRestaurantModule(AppModules.OnlineOrdering)]
     [Route("api/v{version:apiVersion}/orders")]
     public class OrdersController : ApiControllerBase
     {
@@ -60,6 +61,7 @@ namespace Tablo.Api.Controllers.v1
 
         [HttpGet("barcode/{publicOrderToken}")]
         [Authorize]
+        [RequireRestaurantModule(AppModules.CollectionScanner)]
         public async Task<ActionResult<ApiResponse<OrderResponse>>> GetOrderByBarcode(string publicOrderToken)
         {
             var response = await _orderService.GetOrderByPublicTokenForScannerAsync(publicOrderToken);
@@ -68,6 +70,7 @@ namespace Tablo.Api.Controllers.v1
 
         [HttpPost("barcode/{publicOrderToken}/process")]
         [Authorize]
+        [RequireRestaurantModule(AppModules.CollectionScanner)]
         public async Task<ActionResult<ApiResponse<OrderResponse>>> ProcessOrderByBarcode([FromRoute] string publicOrderToken)
         {
             var response = await _orderService.ProcessBillByPublicTokenAsync(publicOrderToken);

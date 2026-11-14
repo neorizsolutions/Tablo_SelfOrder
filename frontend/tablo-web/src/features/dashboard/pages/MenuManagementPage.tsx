@@ -1,3 +1,4 @@
+import { useAuth } from '../../auth/hooks/useAuth';
 import React, { useState, useEffect } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Badge } from '../../../components/ui/Badge';
@@ -19,6 +20,27 @@ import {
 
 export const MenuManagementPage: React.FC = () => {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const { user } = useAuth();
+  const [changingAvailability, setChangingAvailability] = useState<string[]>([]);
+
+  const changeAvailability = async (item: MenuItem) => {
+    setChangingAvailability(previous => [...previous, item.id]);
+    setError(null);
+    try {
+      const result = await adminApi.setItemAvailability(item.id, !item.isAvailable);
+      if (!result.succeeded || !result.data) {
+        setError(result.message || 'Could not update item availability.');
+        return;
+      }
+      const availability = result.data.isAvailable;
+      setItems(previous => previous.map(row => row.id === item.id ? { ...row, isAvailable: availability } : row));
+    } catch {
+      setError('Could not update item availability.');
+    } finally {
+      setChangingAvailability(previous => previous.filter(id => id !== item.id));
+    }
+  };
+
   const [items, setItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -507,6 +529,14 @@ export const MenuManagementPage: React.FC = () => {
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
+                                {user?.permissions?.includes('menu.update') && (
+                                  <button type="button" role="switch" aria-label={item.name + ' availability'}
+                                    aria-checked={item.isAvailable} disabled={changingAvailability.includes(item.id)}
+                                    onClick={() => changeAvailability(item)}
+                                    className="rounded-lg border px-2 py-1 font-medium disabled:opacity-50">
+                                    {item.isAvailable ? 'Available' : 'Off'}
+                                  </button>
+                                )}
                                 <span className="font-bold text-gray-900 mr-2">₹{item.price.toFixed(2)}</span>
                                 <button
                                   title="Edit Item"

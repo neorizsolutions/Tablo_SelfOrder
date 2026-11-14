@@ -82,6 +82,22 @@ namespace Tablo.Api.Controllers.v1
             return Ok(ApiResponse<MenuItemResponse>.Success(response, "Menu item availability updated successfully."));
         }
 
+        [HttpPost("{id:guid}/adjust-stock")]
+        [RequirePermission("menu.update")]
+        public async Task<ActionResult<ApiResponse<MenuItemResponse>>> AdjustStock(Guid id, [FromBody] AdjustStockRequest request)
+        {
+            var response = await _menuService.AdjustStockAsync(id, request);
+            return Ok(ApiResponse<MenuItemResponse>.Success(response, "Stock adjusted successfully."));
+        }
+
+        [HttpGet("stock-adjustments")]
+        [RequirePermission("menu.view")]
+        public async Task<ActionResult<ApiResponse<IEnumerable<StockAdjustmentLogResponse>>>> GetStockAdjustments([FromQuery] Guid? menuItemId = null)
+        {
+            var response = await _menuService.GetStockAdjustmentsAsync(menuItemId);
+            return Ok(ApiResponse<IEnumerable<StockAdjustmentLogResponse>>.Success(response, "Stock adjustment history retrieved successfully."));
+        }
+
         [HttpDelete("{id:guid}")]
         [RequirePermission("menu.delete")]
         public async Task<ActionResult<ApiResponse<bool>>> DeleteItem(Guid id)

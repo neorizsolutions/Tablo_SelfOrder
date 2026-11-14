@@ -124,7 +124,7 @@ export async function apiClient<T>(
     if (text) {
       try {
         data = JSON.parse(text);
-      } catch (e) {
+      } catch {
         data = {
           succeeded: false,
           message: `Server returned non-JSON response (Status ${response.status})`,
