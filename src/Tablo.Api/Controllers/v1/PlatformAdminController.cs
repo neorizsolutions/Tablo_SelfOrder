@@ -50,6 +50,15 @@ namespace Tablo.Api.Controllers.v1
 
 
 
+        public record UpdateRenewalDateRequest(DateOnly RenewalDate);
+
+        [HttpPut("restaurants/{id:guid}/renewal-date")]
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateRenewalDate(Guid id, [FromBody] UpdateRenewalDateRequest request)
+        {
+            await _platformAdminService.SetRenewalDateAsync(id, request.RenewalDate, HttpContext.RequestAborted);
+            return Ok(ApiResponse<bool>.Success(true, "Renewal date updated."));
+        }
+
         [HttpPut("restaurants/{id:guid}/owner/status")]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateOwnerStatus(Guid id, [FromBody] UpdateOwnerStatusRequest request)
         {

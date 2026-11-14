@@ -10,6 +10,7 @@ namespace Tablo.Application.PlatformAdmin
         Task<Tablo.Application.Common.Models.PagedResponse<PlatformRestaurantResponse>> GetRestaurantsAsync(GetPlatformRestaurantsQuery query, CancellationToken cancellationToken = default);
         Task<PlatformRestaurantResponse> GetRestaurantByIdAsync(Guid id, CancellationToken cancellationToken = default);
         Task<PlatformRestaurantResponse> CreateRestaurantAsync(CreatePlatformRestaurantRequest request, CancellationToken cancellationToken = default);
+        Task SetRenewalDateAsync(Guid id, DateOnly renewalDate, CancellationToken cancellationToken = default);
         Task<PlatformRestaurantResponse> UpdateRestaurantAsync(Guid id, UpdatePlatformRestaurantRequest request, CancellationToken cancellationToken = default);
         Task<PlatformDashboardSummary> GetDashboardSummaryAsync(CancellationToken cancellationToken = default);
         Task<Tablo.Application.Common.Models.PagedResponse<PlatformOrderResponse>> GetPlatformOrdersAsync(GetPlatformOrdersQuery query, CancellationToken cancellationToken = default);

@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import React, { useState, useEffect } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
@@ -12,10 +13,17 @@ export const ReportsDashboardPage: React.FC = () => {
   const [reports, setReports] = useState<ReportsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
-  const [rangeType, setRangeType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('week');
+  const [searchParams] = useSearchParams();
+  const todayOnly = searchParams.get("range") === "today";
+  const showItems = todayOnly && searchParams.get("view") === "items";
+  const [rangeType, setRangeType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>(todayOnly ? 'today' : 'week');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (showItems) document.getElementById('items-sold')?.scrollIntoView({ block: 'start' });
+  }, [showItems, loading]);
 
   const getDates = React.useCallback((type: string) => {
     const end = new Date();
@@ -140,7 +148,7 @@ export const ReportsDashboardPage: React.FC = () => {
 
 
   return (
-    <AppShell title="Business Analytics">
+    <AppShell title={showItems ? "Items Sold Today" : todayOnly ? "Today’s Revenue" : "Business Analytics"}>
       <div className="space-y-6 pb-12">
         {/* Controls */}
         <div className="bg-white p-4 border border-gray-100 rounded-2xl shadow-sm flex flex-col lg:flex-row items-center justify-between gap-4">
@@ -301,12 +309,12 @@ export const ReportsDashboardPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="border-none shadow-sm">
             <CardHeader>
-              <CardTitle className="text-lg flex items-center"><Tag className="w-5 h-5 mr-2 text-amber-500" /> Top Selling Items</CardTitle>
+              <CardTitle className="text-lg flex items-center"><span id="items-sold" className="scroll-mt-24" /><Tag className="w-5 h-5 mr-2 text-amber-500" /> {showItems ? "Items sold by menu item" : "Top Selling Items"}</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? <p className="text-sm text-gray-400">Loading...</p> : !reports?.popularItems?.length ? <p className="text-sm text-gray-400">No item data.</p> : (
                 <div className="divide-y divide-gray-100">
-                  {reports.popularItems.slice(0, 5).map((item, i) => (
+                  {(showItems ? reports.popularItems : reports.popularItems.slice(0, 5)).map((item, i) => (
                     <div key={i} className="flex justify-between items-center py-3">
                       <div className="flex items-center gap-3">
                         <span className="w-6 h-6 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">{i + 1}</span>

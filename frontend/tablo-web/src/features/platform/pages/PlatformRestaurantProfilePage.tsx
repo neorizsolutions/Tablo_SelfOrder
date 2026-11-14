@@ -1,4 +1,6 @@
+import { getRestaurantReadiness } from '../restaurantReadiness';
 import React, { useEffect, useState, useCallback } from 'react';
+import { AnnualFeeForm } from '../components/AnnualFeeForm';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppShell } from '../../../components/layout/AppShell';
 import {
@@ -305,6 +307,19 @@ export const PlatformRestaurantProfilePage: React.FC = () => {
           </Button>
         </div>
 
+        <Card>
+          <CardHeader><CardTitle>Restaurant setup</CardTitle></CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-gray-100">
+              {getRestaurantReadiness(restaurant).map(check => (
+                <li key={check.label} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span>{check.label}</span>
+                  <Badge variant={check.ready ? 'emerald' : 'amber'}>{check.ready ? 'Complete' : 'Needs attention'}</Badge>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
         {/* ── FEATURE ACCESS & MODULAR ENTITLEMENTS CARD ─────────────────────── */}
         <Card className="border-gray-200 shadow-sm overflow-hidden ring-1 ring-emerald-500/20">
           <CardHeader className="pb-5 border-b border-gray-100 bg-linear-to-r from-emerald-50/70 via-teal-50/30 to-white flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -478,6 +493,7 @@ export const PlatformRestaurantProfilePage: React.FC = () => {
               </CardContent>
             </Card>
 
+            <AnnualFeeForm key={restaurant.id} restaurantId={restaurant.id} amount={restaurant.annualSubscriptionAmount} />
             {/* Platform Access Block / Restore Card */}
             <Card className="border-gray-200 shadow-sm">
               <CardHeader className="pb-4 border-b border-gray-100 bg-gray-50/50">

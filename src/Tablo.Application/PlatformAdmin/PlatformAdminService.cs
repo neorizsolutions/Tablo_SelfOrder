@@ -158,9 +158,14 @@ namespace Tablo.Application.PlatformAdmin
                 throw new DomainException("Username or Email is already taken by another account.");
             }
 
+            if (request.AnnualSubscriptionAmount is decimal amount &&
+                (amount <= 0 || amount > 9999999999.99m || decimal.Round(amount, 2) != amount))
+                throw new DomainException("Enter a valid annual subscription amount.");
+
             var restaurant = new Restaurant
             {
                 Name = request.RestaurantName,
+                AnnualSubscriptionAmount = request.AnnualSubscriptionAmount,
                 QrToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLower(),
                 IsActive = true
             };
@@ -217,6 +222,22 @@ namespace Tablo.Application.PlatformAdmin
             await _context.SaveChangesAsync(cancellationToken);
 
             return await GetRestaurantByIdAsync(restaurant.Id, cancellationToken);
+        }
+
+        public async Task SetRenewalDateAsync(Guid id, DateOnly renewalDate, CancellationToken cancellationToken = default)
+        {
+            if (renewalDate <= DateOnly.FromDateTime(DateTime.UtcNow))
+                throw new DomainException("Choose a future renewal date.");
+
+            var restaurant = await _context.Restaurants.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(r => r.Id == id && r.AccessStatus != AccessStatus.Archived, cancellationToken)
+                ?? throw new DomainException("Restaurant not found.");
+
+            var previousDate = restaurant.SubscriptionEndUtc ?? restaurant.CreatedUtc.AddYears(1);
+            restaurant.SubscriptionEndUtc = renewalDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            await _auditLogService.RecordEventAsync(AuditAction.RestaurantUpdated, id, null,
+                $"Renewal date changed from {previousDate:yyyy-MM-dd} to {renewalDate:yyyy-MM-dd}", cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
         public async Task<PlatformRestaurantResponse> UpdateRestaurantAsync(Guid id, UpdatePlatformRestaurantRequest request, CancellationToken cancellationToken = default)
@@ -346,7 +367,9 @@ namespace Tablo.Application.PlatformAdmin
                 enabledModules,
                 restaurant.Plan?.Name,
                 restaurant.SubscriptionStartUtc,
-                restaurant.SubscriptionEndUtc
+                restaurant.SubscriptionEndUtc,
+                !string.IsNullOrWhiteSpace(restaurant.QrToken),
+                restaurant.AnnualSubscriptionAmount
             );
         }
 

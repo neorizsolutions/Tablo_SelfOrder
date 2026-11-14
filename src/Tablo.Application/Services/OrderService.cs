@@ -613,12 +613,19 @@ namespace Tablo.Application.Services
             );
         }
 
-        public async Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default)
+        public async Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default, System.DateOnly? date = null)
         {
             var tenantId = GetRequiredTenantId();
             var query = _context.Orders
                 .Include(o => o.Items)
                 .Where(o => o.RestaurantId == tenantId && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed);
+
+            if (date is { } day)
+            {
+                var startUtc = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                var endUtc = startUtc.AddDays(1);
+                query = query.Where(o => o.CreatedUtc >= startUtc && o.CreatedUtc < endUtc);
+            }
 
             var totalCount = await query.CountAsync(cancellationToken);
 

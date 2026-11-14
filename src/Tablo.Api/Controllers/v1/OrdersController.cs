@@ -37,9 +37,9 @@ namespace Tablo.Api.Controllers.v1
 
         [HttpGet]
         [RequirePermission("order.view")]
-        public async Task<ActionResult<ApiResponse<PagedResponse<OrderResponse>>>> GetOrders([FromQuery] PagedRequest request)
+        public async Task<ActionResult<ApiResponse<PagedResponse<OrderResponse>>>> GetOrders([FromQuery] PagedRequest request, [FromQuery] DateOnly? date)
         {
-            var response = await _orderService.GetOrdersAsync(request);
+            var response = await _orderService.GetOrdersAsync(request, date: date);
             return Ok(ApiResponse<PagedResponse<OrderResponse>>.Success(response, "Orders retrieved successfully."));
         }
 
