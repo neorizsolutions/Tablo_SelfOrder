@@ -15,7 +15,7 @@ import {
 import QRCode from 'react-qr-code';
 
 export const RestaurantSettingsPage: React.FC = () => {
-  const [settings, setSettings] = useState<RestaurantSettings & { qrToken?: string } | null>(null);
+  const [settings, setSettings] = useState<RestaurantSettings | null>(null);
   const [restaurantName, setRestaurantName] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

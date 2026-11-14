@@ -190,6 +190,7 @@ export function getReceiptUrl(publicOrderToken: string): string {
 // ── Platform Admin ──────────────────────────────────────────────────────────
 
 export interface PlatformRestaurantResponse {
+  enabledModules: string[];
   id: string;
   name: string;
   address: string | null;
@@ -204,6 +205,9 @@ export interface PlatformRestaurantResponse {
   menuItemsCount: number;
   ordersCount: number;
   accessStatus: AccessStatus;
+  planName?: string | null;
+  subscriptionStartUtc?: string | null;
+  subscriptionEndUtc?: string | null;
 }
 
 export interface PagedResponse<T> {
@@ -220,7 +224,9 @@ export async function fetchPlatformRestaurants(
   search?: string,
   isActive?: boolean,
   sortBy?: string,
-  sortDirection?: string
+  sortDirection?: string,
+  accessStatus?: AccessStatus,
+  expiryStatus?: string
 ): Promise<ApiResponse<PagedResponse<PlatformRestaurantResponse>>> {
   const params = new URLSearchParams();
   params.append('page', page.toString());
@@ -229,6 +235,8 @@ export async function fetchPlatformRestaurants(
   if (isActive !== undefined) params.append('isActive', isActive.toString());
   if (sortBy) params.append('sortBy', sortBy);
   if (sortDirection) params.append('sortDirection', sortDirection);
+  if (accessStatus !== undefined) params.append('accessStatus', accessStatus.toString());
+  if (expiryStatus && expiryStatus !== 'ALL') params.append('expiryStatus', expiryStatus);
 
   return apiClient(`/platformadmin/restaurants?${params.toString()}`);
 }
@@ -262,15 +270,21 @@ export async function updateOwnerStatus(restaurantId: string, isActive: boolean)
   });
 }
 
-export async function blockRestaurantAccess(restaurantId: string): Promise<ApiResponse<boolean>> {
+export async function deletePlatformRestaurant(id: string): Promise<ApiResponse<boolean>> {
+  return apiClient<boolean>('/platformadmin/restaurants/' + encodeURIComponent(id), { method: 'DELETE' });
+}
+
+export async function blockRestaurantAccess(restaurantId: string, reason?: string): Promise<ApiResponse<boolean>> {
   return apiClient(`/platformadmin/restaurants/${restaurantId}/access/block`, {
     method: 'PUT',
+    body: JSON.stringify({ reason }),
   });
 }
 
-export async function restoreRestaurantAccess(restaurantId: string): Promise<ApiResponse<boolean>> {
+export async function restoreRestaurantAccess(restaurantId: string, reason?: string): Promise<ApiResponse<boolean>> {
   return apiClient(`/platformadmin/restaurants/${restaurantId}/access/restore`, {
     method: 'PUT',
+    body: JSON.stringify({ reason }),
   });
 }
 
@@ -281,6 +295,9 @@ export interface PlatformDashboardRestaurantDto {
   createdAtUtc: string;
   isActive: boolean;
   accessStatus: AccessStatus;
+  planName?: string | null;
+  subscriptionStartUtc?: string | null;
+  subscriptionEndUtc?: string | null;
 }
 
 export interface PlatformDashboardOrderDto {
@@ -304,6 +321,9 @@ export interface PlatformDashboardSummary {
   totalRevenue: number;
   recentRestaurants: PlatformDashboardRestaurantDto[];
   recentOrders: PlatformDashboardOrderDto[];
+  blockedRestaurants?: number;
+  expiringSoonSubscriptions?: number;
+  expiredSubscriptions?: number;
 }
 
 export async function fetchPlatformDashboardSummary(): Promise<ApiResponse<PlatformDashboardSummary>> {
@@ -437,4 +457,192 @@ export async function fetchExceptionLogs(
   if (correlationId) params.append('correlationId', correlationId);
 
   return apiClient<PagedResponse<ExceptionLogResponse>>(`/platformadmin/exception-logs?${params.toString()}`);
+}
+
+// -- Public Digital Menu ------------------------------------------------------
+
+export interface PublicDigitalMenuItemResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  imageUrl: string | null;
+  isAvailable: boolean;
+  displayOrder: number;
+}
+
+export interface PublicDigitalMenuCategoryResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  displayOrder: number;
+  items: PublicDigitalMenuItemResponse[];
+}
+
+export interface PublicDigitalMenuResponse {
+  restaurantId: string;
+  restaurantName: string;
+  address: string | null;
+  phone: string | null;
+  logoUrl: string | null;
+  currency: string;
+  categories: PublicDigitalMenuCategoryResponse[];
+}
+
+export async function fetchPublicDigitalMenu(qrToken: string): Promise<ApiResponse<PublicDigitalMenuResponse>> {
+  return apiClient<PublicDigitalMenuResponse>(`/public/digital-menu/${encodeURIComponent(qrToken)}`, {
+    skipAuth: true,
+  });
+}
+
+// ── Subscription Plans & Modules ──────────────────────────────────────────
+
+export type ModuleOverrideState = 0 | 1 | 2; // 0: Default, 1: Enabled, 2: Disabled
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  annualPrice?: number | null;
+  currency: string;
+  isActive: boolean;
+  isPublic: boolean;
+  isRecommended: boolean;
+  displayOrder: number;
+  includedModules: string[];
+  assignedRestaurantsCount: number;
+  createdAtUtc: string;
+}
+
+export interface CreateSubscriptionPlanRequest {
+  name: string;
+  description?: string;
+  annualPrice?: number | null;
+  currency?: string;
+  isActive: boolean;
+  isPublic: boolean;
+  isRecommended: boolean;
+  displayOrder: number;
+  includedModules: string[];
+}
+
+export interface UpdateSubscriptionPlanRequest {
+  name: string;
+  description?: string;
+  annualPrice?: number | null;
+  currency?: string;
+  isActive: boolean;
+  isPublic: boolean;
+  isRecommended: boolean;
+  displayOrder: number;
+  includedModules: string[];
+}
+
+export interface RestaurantModuleOverrideDto {
+  moduleKey: string;
+  moduleName: string;
+  overrideState: ModuleOverrideState;
+  planDefault: boolean;
+  effectiveEnabled: boolean;
+  effectiveReason?: string;
+}
+
+export interface RestaurantSubscriptionDetails {
+  planId?: string | null;
+  planName?: string | null;
+  startUtc?: string | null;
+  endUtc?: string | null;
+  status: string;
+  modules: RestaurantModuleOverrideDto[];
+  effectiveModules: string[];
+}
+
+export interface AssignRestaurantPlanRequest {
+  planId?: string | null;
+  subscriptionStartUtc?: string | null;
+  subscriptionEndUtc?: string | null;
+  moduleOverrides?: Record<string, ModuleOverrideState>;
+}
+
+export interface PlanImpactSummary {
+  planId: string;
+  planName: string;
+  assignedRestaurantsCount: number;
+  affectedRestaurants: {
+    restaurantId: string;
+    restaurantName: string;
+    currentModules: string[];
+    proposedModules: string[];
+    hasChanges: boolean;
+  }[];
+}
+
+export interface PublicPlan {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  annualPrice?: number | null;
+  currency: string;
+  isRecommended: boolean;
+  displayOrder: number;
+  includedModules: string[];
+}
+
+export async function fetchPlatformPlans(): Promise<ApiResponse<SubscriptionPlan[]>> {
+  return apiClient<SubscriptionPlan[]>('/platformadmin/plans');
+}
+
+export async function fetchPlatformPlanById(id: string): Promise<ApiResponse<SubscriptionPlan>> {
+  return apiClient<SubscriptionPlan>(`/platformadmin/plans/${id}`);
+}
+
+export async function createPlatformPlan(data: CreateSubscriptionPlanRequest): Promise<ApiResponse<SubscriptionPlan>> {
+  return apiClient<SubscriptionPlan>('/platformadmin/plans', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updatePlatformPlan(id: string, data: UpdateSubscriptionPlanRequest): Promise<ApiResponse<SubscriptionPlan>> {
+  return apiClient<SubscriptionPlan>(`/platformadmin/plans/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function togglePlatformPlanStatus(id: string, isActive: boolean): Promise<ApiResponse<boolean>> {
+  return apiClient<boolean>(`/platformadmin/plans/${id}/status`, {
+    method: 'PUT',
+    body: JSON.stringify(isActive),
+  });
+}
+
+export async function fetchRestaurantSubscription(id: string): Promise<ApiResponse<RestaurantSubscriptionDetails>> {
+  return apiClient<RestaurantSubscriptionDetails>(`/platformadmin/restaurants/${id}/subscription`);
+}
+
+export async function assignRestaurantPlan(id: string, data: AssignRestaurantPlanRequest): Promise<ApiResponse<RestaurantSubscriptionDetails>> {
+  return apiClient<RestaurantSubscriptionDetails>(`/platformadmin/restaurants/${id}/subscription`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function fetchPlanImpactSummary(id: string, proposedModules: string[]): Promise<ApiResponse<PlanImpactSummary>> {
+  return apiClient<PlanImpactSummary>(`/platformadmin/plans/${id}/impact-summary`, {
+    method: 'POST',
+    body: JSON.stringify(proposedModules),
+  });
+}
+
+export async function applyPlanToRestaurants(id: string): Promise<ApiResponse<number>> {
+  return apiClient<number>(`/platformadmin/plans/${id}/apply-to-restaurants`, {
+    method: 'POST',
+  });
+}
+
+export async function fetchPublicPlans(): Promise<ApiResponse<PublicPlan[]>> {
+  return apiClient<PublicPlan[]>('/public/plans', { skipAuth: true });
 }

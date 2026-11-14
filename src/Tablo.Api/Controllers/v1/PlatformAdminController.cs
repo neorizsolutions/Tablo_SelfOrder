@@ -57,17 +57,24 @@ namespace Tablo.Api.Controllers.v1
             return Ok(ApiResponse<bool>.Success(true, "Owner status updated successfully."));
         }
 
-        [HttpPut("restaurants/{id:guid}/access/block")]
-        public async Task<ActionResult<ApiResponse<bool>>> BlockRestaurantAccess(Guid id)
+        [HttpDelete("restaurants/{id:guid}")]
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteRestaurant(Guid id)
         {
-            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Blocked);
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Archived, "Deleted by platform admin");
+            return Ok(ApiResponse<bool>.Success(true, "Restaurant deleted."));
+        }
+
+        [HttpPut("restaurants/{id:guid}/access/block")]
+        public async Task<ActionResult<ApiResponse<bool>>> BlockRestaurantAccess(Guid id, [FromBody] UpdateAccessStatusRequest? request = null)
+        {
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Blocked, request?.Reason);
             return Ok(ApiResponse<bool>.Success(true, "Restaurant access blocked successfully."));
         }
 
         [HttpPut("restaurants/{id:guid}/access/restore")]
-        public async Task<ActionResult<ApiResponse<bool>>> RestoreRestaurantAccess(Guid id)
+        public async Task<ActionResult<ApiResponse<bool>>> RestoreRestaurantAccess(Guid id, [FromBody] UpdateAccessStatusRequest? request = null)
         {
-            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Active);
+            await _platformAdminService.UpdateRestaurantAccessStatusAsync(id, Tablo.Domain.Enums.AccessStatus.Active, request?.Reason);
             return Ok(ApiResponse<bool>.Success(true, "Restaurant access restored successfully."));
         }
 
@@ -98,6 +105,71 @@ namespace Tablo.Api.Controllers.v1
         {
             var response = await exceptionLogService.GetExceptionLogsAsync(query);
             return Ok(ApiResponse<Tablo.Application.Common.Models.PagedResponse<ExceptionLogResponse>>.Success(response, "Exception logs retrieved successfully."));
+        }
+
+        // ── Subscription Plans Management ────────────────────────────────────
+
+        [HttpGet("plans")]
+        public async Task<ActionResult<ApiResponse<IReadOnlyList<SubscriptionPlanResponse>>>> GetPlans()
+        {
+            var response = await _platformAdminService.GetPlansAsync();
+            return Ok(ApiResponse<IReadOnlyList<SubscriptionPlanResponse>>.Success(response, "Subscription plans retrieved successfully."));
+        }
+
+        [HttpGet("plans/{id:guid}")]
+        public async Task<ActionResult<ApiResponse<SubscriptionPlanResponse>>> GetPlan(Guid id)
+        {
+            var response = await _platformAdminService.GetPlanByIdAsync(id);
+            return Ok(ApiResponse<SubscriptionPlanResponse>.Success(response, "Subscription plan retrieved successfully."));
+        }
+
+        [HttpPost("plans")]
+        public async Task<ActionResult<ApiResponse<SubscriptionPlanResponse>>> CreatePlan([FromBody] CreateSubscriptionPlanRequest request)
+        {
+            var response = await _platformAdminService.CreatePlanAsync(request);
+            return Ok(ApiResponse<SubscriptionPlanResponse>.Success(response, "Subscription plan created successfully."));
+        }
+
+        [HttpPut("plans/{id:guid}")]
+        public async Task<ActionResult<ApiResponse<SubscriptionPlanResponse>>> UpdatePlan(Guid id, [FromBody] UpdateSubscriptionPlanRequest request)
+        {
+            var response = await _platformAdminService.UpdatePlanAsync(id, request);
+            return Ok(ApiResponse<SubscriptionPlanResponse>.Success(response, "Subscription plan updated successfully."));
+        }
+
+        [HttpPut("plans/{id:guid}/status")]
+        public async Task<ActionResult<ApiResponse<bool>>> TogglePlanStatus(Guid id, [FromBody] bool isActive)
+        {
+            await _platformAdminService.TogglePlanStatusAsync(id, isActive);
+            return Ok(ApiResponse<bool>.Success(true, $"Plan status updated to {(isActive ? "Active" : "Archived")}."));
+        }
+
+        [HttpGet("restaurants/{id:guid}/subscription")]
+        public async Task<ActionResult<ApiResponse<RestaurantSubscriptionDetailsDto>>> GetRestaurantSubscription(Guid id)
+        {
+            var response = await _platformAdminService.GetRestaurantSubscriptionAsync(id);
+            return Ok(ApiResponse<RestaurantSubscriptionDetailsDto>.Success(response, "Restaurant subscription details retrieved successfully."));
+        }
+
+        [HttpPut("restaurants/{id:guid}/subscription")]
+        public async Task<ActionResult<ApiResponse<RestaurantSubscriptionDetailsDto>>> AssignRestaurantPlan(Guid id, [FromBody] AssignRestaurantPlanRequest request)
+        {
+            var response = await _platformAdminService.AssignRestaurantPlanAsync(id, request);
+            return Ok(ApiResponse<RestaurantSubscriptionDetailsDto>.Success(response, "Restaurant plan and module overrides updated successfully."));
+        }
+
+        [HttpPost("plans/{id:guid}/impact-summary")]
+        public async Task<ActionResult<ApiResponse<PlanImpactSummaryResponse>>> GetPlanImpactSummary(Guid id, [FromBody] List<string> proposedModules)
+        {
+            var response = await _platformAdminService.GetPlanImpactSummaryAsync(id, proposedModules);
+            return Ok(ApiResponse<PlanImpactSummaryResponse>.Success(response, "Plan impact summary generated successfully."));
+        }
+
+        [HttpPost("plans/{id:guid}/apply-to-restaurants")]
+        public async Task<ActionResult<ApiResponse<int>>> ApplyPlanToRestaurants(Guid id)
+        {
+            var updatedCount = await _platformAdminService.ApplyPlanChangesToAssignedRestaurantsAsync(id);
+            return Ok(ApiResponse<int>.Success(updatedCount, $"Plan changes successfully applied to {updatedCount} assigned restaurant(s)."));
         }
     }
 }

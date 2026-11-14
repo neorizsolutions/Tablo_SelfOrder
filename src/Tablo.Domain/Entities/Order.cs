@@ -23,6 +23,9 @@ namespace Tablo.Domain.Entities
         public Guid? RestaurantTableId { get; set; }
         public RestaurantTable? Table { get; set; }
 
+        public Guid? CashierId { get; set; }
+        public Employee? Cashier { get; set; }
+
         public OrderChannel Channel { get; set; } = OrderChannel.SelfService;
         public FulfillmentType FulfillmentType { get; set; } = FulfillmentType.Pickup;
         public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
@@ -31,6 +34,7 @@ namespace Tablo.Domain.Entities
         public ICollection<Payment> Payments { get; set; } = new List<Payment>();
 
         public string? IdempotencyToken { get; set; }
+        public string? IdempotencyPayloadHash { get; set; }
 
         public string? CustomerName { get; set; }
         public string? CustomerPhone { get; set; }

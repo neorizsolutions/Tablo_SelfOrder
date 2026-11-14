@@ -245,7 +245,7 @@ export const ScannerPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <Badge variant="amber" size="sm">Fulfillment</Badge>
-              <span className="text-xs text-gray-500 font-mono uppercase tracking-wider">Order Scanner</span>
+              <span className="text-xs text-gray-500 uppercase tracking-wider font-medium">Order Scanner</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">
               Order Barcode Scanner
@@ -317,7 +317,7 @@ export const ScannerPage: React.FC = () => {
                   if (item.selectedModifiersJson) {
                     try {
                       modifiers = JSON.parse(item.selectedModifiersJson);
-                    } catch (e) {
+                    } catch {
                       // ignore parse errors
                     }
                   }
@@ -429,10 +429,10 @@ export const ScannerPage: React.FC = () => {
                     onClick={requestPermissionAndEnumerate}
                     className="px-4 py-2 bg-white border border-gray-200 hover:bg-gray-100 text-xs font-semibold rounded-lg text-gray-900 transition-colors"
                   >
-                    1. Enumerate Devices
+                    Detect Cameras
                   </button>
-                  <div className="text-[11px] font-mono text-gray-500">
-                    Perm: <span className={cameraPermission === 'Granted' ? 'text-emerald-400' : 'text-gray-500'}>{cameraPermission}</span>
+                  <div className="text-xs text-gray-500">
+                    Camera Access: <span className={cameraPermission === 'Granted' ? 'text-emerald-600 font-medium' : 'text-gray-500 font-medium'}>{cameraPermission}</span>
                   </div>
                 </div>
 
@@ -450,7 +450,7 @@ export const ScannerPage: React.FC = () => {
                     >
                       {devices.map((d, i) => (
                         <option key={d.deviceId} value={d.deviceId}>
-                          {d.label || `Camera ${i + 1} (${d.deviceId.substring(0,8)}...)`}
+                          {d.label || `Camera ${i + 1}`}
                         </option>
                       ))}
                     </select>

@@ -50,7 +50,7 @@ namespace Tablo.Infrastructure.Services
             var dbContext = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
 
             var expiredReservations = await dbContext.StockReservations
-                .Where(r => r.ExpiresAtUtc <= DateTime.UtcNow.AddHours(-24))
+                .Where(r => r.ExpiresAtUtc <= DateTime.UtcNow)
                 .ToListAsync(cancellationToken);
 
             if (expiredReservations.Any())

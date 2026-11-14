@@ -29,7 +29,7 @@ namespace Tablo.Api
         {
             // Configure Serilog bootstrap
             // Load .env and .env.local into Environment Variables
-            var envFiles = new[] { ".env", ".env.local", "../.env", "../../.env" };
+            var envFiles = new[] { "../../.env", "../.env", ".env", "../../.env.local", "../.env.local", ".env.local" };
             foreach (var file in envFiles)
             {
                 if (System.IO.File.Exists(file))

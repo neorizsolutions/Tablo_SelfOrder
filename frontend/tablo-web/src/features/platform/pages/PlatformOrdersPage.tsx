@@ -19,18 +19,7 @@ export const PlatformOrdersPage: React.FC = () => {
   const sortBy = 'createdUtc';
   const sortDirection = 'desc';
 
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      loadOrders();
-    }, 300);
-    return () => clearTimeout(delayDebounceFn);
-  }, [page, pageSize, searchQuery, paymentFilter, statusFilter, sortBy, sortDirection]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, paymentFilter, statusFilter, sortBy, sortDirection, pageSize]);
-
-  const loadOrders = async () => {
+  const loadOrders = React.useCallback(async () => {
     try {
       setLoading(true);
       const paymentStatus = paymentFilter === 'ALL' ? undefined : paymentFilter;
@@ -41,12 +30,19 @@ export const PlatformOrdersPage: React.FC = () => {
         setTotalCount(res.data.totalCount);
         setTotalPages(res.data.totalPages);
       }
-    } catch (err) { console.error(err);
+    } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, pageSize, searchQuery, paymentFilter, statusFilter, sortBy, sortDirection]);
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      loadOrders();
+    }, 300);
+    return () => clearTimeout(delayDebounceFn);
+  }, [loadOrders]);
 
   return (
     <AppShell>
@@ -182,3 +178,4 @@ export const PlatformOrdersPage: React.FC = () => {
     </AppShell>
   );
 };
+

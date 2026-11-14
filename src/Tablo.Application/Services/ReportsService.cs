@@ -45,6 +45,7 @@ namespace Tablo.Application.Services
                 {
                     o.Status,
                     o.PaymentStatus,
+                    o.Channel,
                     o.Total,
                     o.CreatedUtc,
                     Items = o.Items.Select(i => new 
@@ -66,6 +67,10 @@ namespace Tablo.Application.Services
             
             var totalRevenue = validOrders.Sum(o => o.Total);
             var averageOrderValue = validOrders.Count > 0 ? totalRevenue / validOrders.Count : 0;
+
+            // Order counts derive strictly from order channel
+            var counterOrdersCount = validOrders.Count(o => o.Channel == Tablo.Domain.Enums.OrderChannel.Counter);
+            var onlineOrdersCount = validOrders.Count(o => o.Channel != Tablo.Domain.Enums.OrderChannel.Counter);
             
             var allValidItems = validOrders.SelectMany(o => o.Items).ToList();
             var totalItemsSold = allValidItems.Sum(i => i.Quantity);
@@ -106,7 +111,7 @@ namespace Tablo.Application.Services
 
             // Hourly Activity
             var hourlyActivity = orders
-                .GroupBy(o => o.CreatedUtc.ToLocalTime().Hour) // Assuming local time is appropriate for reporting
+                .GroupBy(o => o.CreatedUtc.Hour)
                 .Select(g => new HourlyActivityDto(
                     HourOfDay: g.Key,
                     OrdersCount: g.Count()
@@ -114,16 +119,39 @@ namespace Tablo.Application.Services
                 .OrderBy(h => h.HourOfDay)
                 .ToList();
 
-            // Payment Summary
+            // Payment Summary: group by recorded successful payment gateway/method
             var paymentSummary = await _context.Payments
-                .Where(p => p.RestaurantId == tenantId && p.CreatedUtc >= startUtc && p.CreatedUtc <= endUtc && p.Status == PaymentStatus.Paid)
-                .GroupBy(p => string.IsNullOrWhiteSpace(p.Gateway) ? "Razorpay" : p.Gateway)
+                .Where(p => p.RestaurantId == tenantId 
+                    && p.CreatedUtc >= startUtc 
+                    && p.CreatedUtc <= endUtc 
+                    && p.Status == PaymentStatus.Paid
+                    && (p.Order == null || (p.Order.Status != OrderStatus.Cancelled && p.Order.PaymentStatus != PaymentStatus.Refunded)))
+                .GroupBy(p => string.IsNullOrWhiteSpace(p.Gateway) ? "Razorpay" : p.Gateway.Trim())
                 .Select(g => new PaymentSummaryDto(
                     g.Key,
                     g.Sum(x => x.Amount),
                     g.Count()
                 ))
                 .ToListAsync(cancellationToken);
+
+            // Cash vs Online revenue derives strictly from recorded successful payment method
+            decimal cashRevenue;
+            decimal onlineRevenue;
+            if (paymentSummary.Any())
+            {
+                cashRevenue = paymentSummary
+                    .Where(p => string.Equals(p.Gateway, "Cash", StringComparison.OrdinalIgnoreCase))
+                    .Sum(p => p.TotalAmount);
+                onlineRevenue = paymentSummary
+                    .Where(p => !string.Equals(p.Gateway, "Cash", StringComparison.OrdinalIgnoreCase))
+                    .Sum(p => p.TotalAmount);
+            }
+            else
+            {
+                // Fallback for mock environments / legacy records without Payment entities
+                cashRevenue = validOrders.Where(o => o.Channel == Tablo.Domain.Enums.OrderChannel.Counter).Sum(o => o.Total);
+                onlineRevenue = validOrders.Where(o => o.Channel != Tablo.Domain.Enums.OrderChannel.Counter).Sum(o => o.Total);
+            }
 
             // Daily Sales
             var dailySales = validOrders
@@ -176,7 +204,11 @@ namespace Tablo.Application.Services
                 OrderStatusDistribution: statusDistribution,
                 InventorySummary: inventorySummary,
                 InventoryAlerts: inventoryAlerts,
-                HourlyActivity: hourlyActivity
+                HourlyActivity: hourlyActivity,
+                CashRevenue: cashRevenue,
+                OnlineRevenue: onlineRevenue,
+                CounterOrdersCount: counterOrdersCount,
+                OnlineOrdersCount: onlineOrdersCount
             );
         }
         public async Task<byte[]> ExportReportsExcelAsync(DateTime startDate, DateTime endDate, CancellationToken cancellationToken = default)
@@ -197,6 +229,7 @@ namespace Tablo.Application.Services
                     o.Tax,
                     o.Total,
                     o.PaymentStatus,
+                    o.Channel,
                     o.Status,
                     Items = o.Items.Select(i => new { i.Quantity, i.ItemName }).ToList()
                 })
@@ -206,7 +239,7 @@ namespace Tablo.Application.Services
             var worksheet = workbook.Worksheets.Add("Orders Report");
 
             // Add headers
-            worksheet.Cell(1, 1).Value = "Date";
+            worksheet.Cell(1, 1).Value = "Order date (UTC)";
             worksheet.Cell(1, 2).Value = "Order Number";
             worksheet.Cell(1, 3).Value = "Items";
             worksheet.Cell(1, 4).Value = "Subtotal";
@@ -214,6 +247,7 @@ namespace Tablo.Application.Services
             worksheet.Cell(1, 6).Value = "Total";
             worksheet.Cell(1, 7).Value = "Payment Status";
             worksheet.Cell(1, 8).Value = "Collection Status";
+            worksheet.Cell(1, 9).Value = "Channel";
 
             // Format headers
             var headerRow = worksheet.Row(1);
@@ -225,7 +259,7 @@ namespace Tablo.Application.Services
             {
                 var itemsDesc = string.Join(", ", order.Items.Select(i => $"{i.Quantity}x {i.ItemName}"));
                 
-                worksheet.Cell(row, 1).Value = order.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+                worksheet.Cell(row, 1).Value = order.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss");
                 worksheet.Cell(row, 2).Value = order.OrderNumber ?? "N/A";
                 worksheet.Cell(row, 3).Value = itemsDesc;
                 worksheet.Cell(row, 4).Value = order.Subtotal;
@@ -236,6 +270,7 @@ namespace Tablo.Application.Services
                 worksheet.Cell(row, 6).Style.NumberFormat.Format = "₹#,##0.00";
                 worksheet.Cell(row, 7).Value = order.PaymentStatus.ToString();
                 worksheet.Cell(row, 8).Value = order.Status.ToString();
+                worksheet.Cell(row, 9).Value = order.Channel.ToString();
                 row++;
             }
 

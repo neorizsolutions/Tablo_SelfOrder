@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Tablo.Application.Restaurants
 {
@@ -16,6 +17,7 @@ namespace Tablo.Application.Restaurants
         // Payment info — indicates whether credentials have been configured.
         // Actual secrets are NEVER returned in the API response.
         bool PaymentConfigured = false,
-        string? PaymentProvider = null
+        string? PaymentProvider = null,
+        IReadOnlyList<string>? EnabledModules = null
     );
 }

@@ -14,10 +14,17 @@ namespace Tablo.Domain.Entities
         public string QrToken { get; set; } = string.Empty;
         public bool IsActive { get; set; } = true;
         public AccessStatus AccessStatus { get; set; } = AccessStatus.Active;
+
+        // Subscription & Plan
+        public Guid? PlanId { get; set; }
+        public SubscriptionPlan? Plan { get; set; }
+        public DateTime? SubscriptionStartUtc { get; set; }
+        public DateTime? SubscriptionEndUtc { get; set; }
         
         // Navigation properties
         public RestaurantSettings? Settings { get; set; }
         public ICollection<Employee> Employees { get; set; } = new List<Employee>();
         public ICollection<Role> Roles { get; set; } = new List<Role>();
+        public ICollection<RestaurantModule> Modules { get; set; } = new List<RestaurantModule>();
     }
 }

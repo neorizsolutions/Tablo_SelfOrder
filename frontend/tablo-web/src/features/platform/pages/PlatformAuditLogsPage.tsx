@@ -16,11 +16,7 @@ export const PlatformAuditLogsPage: React.FC = () => {
   const urlParams = new URLSearchParams(window.location.search);
   const correlationId = urlParams.get('correlationId') || undefined;
 
-  useEffect(() => {
-    loadLogs();
-  }, [page, correlationId]);
-
-  const loadLogs = async () => {
+  const loadLogs = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -31,12 +27,17 @@ export const PlatformAuditLogsPage: React.FC = () => {
       } else {
         setError(res.message || 'Failed to load audit logs.');
       }
-    } catch (err) { console.error(err);
+    } catch (err) {
+      console.error(err);
       setError('An error occurred while fetching audit logs.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, pageSize, correlationId]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
 
   const getActionColor = (action: number) => {
     switch (action) {
@@ -172,3 +173,4 @@ export const PlatformAuditLogsPage: React.FC = () => {
     </AppShell>
   );
 };
+
