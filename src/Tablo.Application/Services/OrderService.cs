@@ -48,8 +48,12 @@ namespace Tablo.Application.Services
             string? idempotencyToken,
             string? customerName,
             string? customerPhone,
+            FulfillmentType? fulfillmentType,
             CancellationToken cancellationToken)
         {
+            if (fulfillmentType is not (null or FulfillmentType.DineIn or FulfillmentType.Pickup))
+                throw new DomainException("Select dine in or takeaway.");
+
             // Fetch Restaurant settings for taxes & charges
             var settings = await _context.RestaurantSettings
                 .IgnoreQueryFilters()
@@ -279,7 +283,7 @@ namespace Tablo.Application.Services
                 RestaurantId = tenantId,
                 RestaurantTableId = tableId,
                 Channel = tableId.HasValue ? OrderChannel.DineIn : OrderChannel.SelfService,
-                FulfillmentType = tableId.HasValue ? FulfillmentType.DineIn : FulfillmentType.Pickup,
+                FulfillmentType = fulfillmentType ?? (tableId.HasValue ? FulfillmentType.DineIn : FulfillmentType.Pickup),
                 PaymentStatus = PaymentStatus.Pending,
                 IdempotencyToken = idempotencyToken,
                 CustomerName = customerName,
@@ -461,7 +465,7 @@ namespace Tablo.Application.Services
         public async Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, CancellationToken cancellationToken = default)
         {
             var tenantId = GetRequiredTenantId();
-            var order = await CreateOrderInternalAsync(tenantId, request.TableId, request.Items, null, null, null, cancellationToken);
+            var order = await CreateOrderInternalAsync(tenantId, request.TableId, request.Items, null, null, null, null, cancellationToken);
             return MapToResponse(order);
         }
 
@@ -545,7 +549,7 @@ namespace Tablo.Application.Services
                 throw new DomainException("Online ordering is currently unavailable.");
             }
 
-            var order = await CreateOrderInternalAsync(restaurantId, tableId, request.Items, request.IdempotencyToken, request.CustomerName, request.CustomerPhone, cancellationToken);
+            var order = await CreateOrderInternalAsync(restaurantId, tableId, request.Items, request.IdempotencyToken, request.CustomerName, request.CustomerPhone, request.FulfillmentType, cancellationToken);
  
             return await MapPublicResponseAsync(order, restaurantName, tableNumber, cancellationToken);
         }

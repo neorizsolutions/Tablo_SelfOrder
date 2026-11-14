@@ -20,6 +20,7 @@ export default function MenuPage() {
 
   const { items, addItem, removeItem, subtotal, totalItems, idempotencyToken } = useCart(qrToken);
 
+  const [fulfillmentType, setFulfillmentType] = useState<0 | 1>();
   const [customerName, setCustomerName] = useState(() => localStorage.getItem('tablo_customer_name') || '');
   const [customerPhone, setCustomerPhone] = useState(() => localStorage.getItem('tablo_customer_phone') || '');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
@@ -192,6 +193,7 @@ export default function MenuPage() {
   }
 
   const handleCheckout = () => {
+    if (!menu?.isOrderingEnabled) return;
     if (!customerName.trim() || !customerPhone.trim()) {
       setCheckoutError('Please provide your name and phone number.');
       return;
@@ -232,7 +234,8 @@ export default function MenuPage() {
         })),
         customerName.trim(),
         customerPhone.trim(),
-        idempotencyToken
+        idempotencyToken,
+        fulfillmentType ?? (menu?.tableNumber ? 1 : 0)
       );
 
       if (!res.succeeded || !res.data) {
@@ -261,8 +264,8 @@ export default function MenuPage() {
   if (error || !menu) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 text-gray-500 p-6 text-center">
-        <div className="text-5xl mb-4">⚠️</div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Oops!</h2>
+        <div aria-hidden="true" className="mp-chef-wobble mb-4 inline-block text-6xl">👨‍🍳</div>
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">The chef stepped away</h2>
         <p className="max-w-xs">{error ?? 'Something went wrong.'}</p>
       </div>
     );
@@ -288,6 +291,7 @@ export default function MenuPage() {
           </div>
         </div>
       </header>
+      {!menu.isOrderingEnabled && <p role="status" className="bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">Online ordering is paused. You can still browse the menu.</p>}
 
       {/* Category Nav */}
       <nav className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
@@ -520,6 +524,15 @@ export default function MenuPage() {
                         className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-900 placeholder-neutral-500 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-500 transition-all"
                       />
                     </div>
+                <label className="block text-sm font-semibold">
+                  Order type
+                  <select className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2 text-gray-900"
+                    value={fulfillmentType ?? (menu.tableNumber ? 1 : 0)}
+                    onChange={event => setFulfillmentType(event.target.value === "1" ? 1 : 0)}>
+                    <option value={1}>Dine in</option>
+                    <option value={0}>Takeaway</option>
+                  </select>
+                </label>
                     {checkoutError && (
                       <div className="text-red-400 text-sm bg-red-400/10 p-2 rounded-lg border border-red-500/20">
                         {checkoutError}
@@ -534,7 +547,7 @@ export default function MenuPage() {
                 </div>
                 <p className="text-xs text-gray-500 mb-5">* Taxes & charges calculated at checkout</p>
                 <button 
-                  disabled={isPlacingOrder}
+                  disabled={isPlacingOrder || !menu.isOrderingEnabled}
                   className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-bold text-lg rounded-2xl shadow-lg shadow-green-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center" 
                   onClick={handleCheckout}
                 >

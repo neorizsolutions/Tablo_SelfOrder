@@ -95,6 +95,18 @@ namespace Tablo.Application.Services
             );
         }
 
+        public async Task<bool> SetOrderingEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var settings = await _context.RestaurantSettings
+                .FirstOrDefaultAsync(s => s.RestaurantId == tenantId, cancellationToken)
+                ?? throw new KeyNotFoundException("Restaurant settings not found.");
+            settings.OrderingEnabled = enabled;
+            settings.LastModifiedUtc = DateTime.UtcNow;
+            await _context.SaveChangesAsync(cancellationToken);
+            return settings.OrderingEnabled;
+        }
+
         public async Task<RestaurantSettingsResponse> GetSettingsAsync(CancellationToken cancellationToken = default)
         {
             var tenantId = GetRequiredTenantId();
