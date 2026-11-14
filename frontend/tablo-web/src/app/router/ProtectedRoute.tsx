@@ -7,10 +7,11 @@ export interface ProtectedRouteProps {
   requiredRole?: string;
   requiredModule?: string;
   requiredPermission?: string;
+  requiresInventory?: boolean;
   children?: React.ReactNode;
 }
 
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ requiredRole, requiredModule, requiredPermission, children }) => {
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ requiredRole, requiredModule, requiredPermission, requiresInventory, children }) => {
   const { user, tenant, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
@@ -20,6 +21,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ requiredRole, re
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  const modules = user?.enabledModules ?? tenant?.enabledModules ?? [];
+  if (requiresInventory && modules.includes('DigitalMenu') &&
+      !modules.some(module => ['OnlineOrdering', 'CounterBilling', 'Reports'].includes(module))) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   if (requiredRole && user?.role !== requiredRole) {

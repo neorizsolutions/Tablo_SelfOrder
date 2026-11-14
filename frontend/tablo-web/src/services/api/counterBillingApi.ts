@@ -46,6 +46,7 @@ export interface CounterBillItemRequest {
 }
 
 export interface SubmitCounterBillRequest {
+  fulfillmentType?: 0 | 1;
   items: CounterBillItemRequest[];
   amountTendered: number;
   customerName?: string;
@@ -70,6 +71,7 @@ export interface CounterBillItemDetailResponse {
 export interface CounterBillResponse {
   orderId: string;
   orderNumber: string;
+  fulfillmentType?: string;
   publicOrderToken: string;
   restaurantId: string;
   restaurantName: string;

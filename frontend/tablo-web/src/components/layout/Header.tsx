@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Menu, ChevronDown, LogOut, Building2 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
+import { adminApi } from '../../services/api/adminApi';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
 
@@ -11,6 +12,43 @@ export interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMobileMenu }) => {
   const { user, tenant, logout } = useAuth();
+  const canManageOrdering = Boolean(tenant && user?.permissions?.includes('settings.manage') &&
+    (user.enabledModules ?? tenant.enabledModules)?.includes('OnlineOrdering'));
+  const tenantId = tenant?.id;
+  const [orderingEnabled, setOrderingEnabled] = useState<boolean | null>(null);
+  const [orderingError, setOrderingError] = useState('');
+  const [savingOrdering, setSavingOrdering] = useState(false);
+
+  useEffect(() => {
+    if (!canManageOrdering) return;
+    let active = true;
+    setOrderingEnabled(null);
+    setOrderingError('');
+    adminApi.getSettings().then(result => {
+      if (!active) return;
+      if (result.succeeded && result.data) setOrderingEnabled(result.data.orderingEnabled);
+      else setOrderingError('Could not load ordering status.');
+    }).catch(() => {
+      if (active) setOrderingError('Could not load ordering status.');
+    });
+    return () => { active = false; };
+  }, [canManageOrdering, tenantId]);
+
+  const toggleOrdering = async () => {
+    if (orderingEnabled === null || savingOrdering) return;
+    setSavingOrdering(true);
+    setOrderingError('');
+    try {
+      const result = await adminApi.setOrderingStatus(!orderingEnabled);
+      if (result.succeeded && typeof result.data === 'boolean') setOrderingEnabled(result.data);
+      else setOrderingError(result.message || 'Could not update ordering status.');
+    } catch {
+      setOrderingError('Could not update ordering status.');
+    } finally {
+      setSavingOrdering(false);
+    }
+  };
+
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -40,6 +78,22 @@ export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMob
 
       {/* Right: Restaurant context + User Menu Dropdown */}
       <div className="flex items-center gap-3">
+        {canManageOrdering && (
+          <div className="relative">
+            {orderingEnabled !== null && (
+              <button type="button" role="switch" aria-label="Online ordering" aria-checked={orderingEnabled}
+                disabled={savingOrdering} onClick={toggleOrdering}
+                className={`relative h-9 w-20 shrink-0 rounded-full text-sm font-bold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:opacity-60 ${orderingEnabled ? "bg-green-700" : "bg-red-700"}`}
+                aria-busy={savingOrdering}>
+                <span aria-hidden="true" className={`absolute inset-y-0 flex items-center ${orderingEnabled ? "left-3" : "right-3"}`}>
+                  {orderingEnabled ? "ON" : "OFF"}
+                </span>
+                <span aria-hidden="true" className={`absolute left-1 top-1 h-7 w-7 rounded-full bg-white shadow motion-safe:transition-transform ${orderingEnabled ? "translate-x-11" : "translate-x-0"}`} />
+              </button>
+            )}
+            {orderingError && <p role="alert" className="absolute right-0 top-full z-30 mt-1 w-48 rounded border bg-white p-2 text-xs text-red-700">{orderingError}</p>}
+          </div>
+        )}
         {/* Restaurant Context badge */}
         {tenant && (
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-green-50 border border-green-100 text-xs text-gray-700">

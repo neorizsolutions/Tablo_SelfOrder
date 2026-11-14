@@ -68,7 +68,9 @@ export const AppRouter: React.FC = () => {
             <Route element={<ProtectedRoute />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/menu" element={<MenuManagementPage />} />
-              <Route path="/stock" element={<StockAvailabilityPage />} />
+              <Route element={<ProtectedRoute requiresInventory />}>
+                <Route path="/stock" element={<StockAvailabilityPage />} />
+              </Route>
               <Route path="/dashboard/stock" element={<Navigate to="/stock" replace />} />
               <Route path="/profile" element={<RestaurantProfilePage />} />
               <Route path="/settings" element={<RestaurantSettingsPage />} />
