@@ -159,12 +159,21 @@ namespace Tablo.Infrastructure.Services.Storage
             if (Uri.TryCreate(objectKey, UriKind.Absolute, out var uri) &&
                 (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
-                var expectedHost = $"{_bucketName}.s3";
-                if (!uri.Host.StartsWith(expectedHost + ".", StringComparison.OrdinalIgnoreCase) ||
-                    !uri.Host.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase))
-                    return Task.FromResult(objectKey);
+                var path = uri.AbsolutePath.TrimStart('/');
+                var restaurantIdx = path.IndexOf("restaurants/", StringComparison.OrdinalIgnoreCase);
+                if (restaurantIdx >= 0)
+                {
+                    objectKey = Uri.UnescapeDataString(path.Substring(restaurantIdx));
+                }
+                else
+                {
+                    var expectedHost = $"{_bucketName}.s3";
+                    if (!uri.Host.StartsWith(expectedHost + ".", StringComparison.OrdinalIgnoreCase) ||
+                        !uri.Host.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase))
+                        return Task.FromResult(objectKey);
 
-                objectKey = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
+                    objectKey = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
+                }
             }
 
             string cacheKey = $"tablo:s3-presigned-url:{objectKey}";

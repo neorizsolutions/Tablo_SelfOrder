@@ -162,15 +162,27 @@ namespace Tablo.Application.DigitalMenu
 
         private async Task<string?> ResolveImageUrlAsync(string? imageKey)
         {
-            if (string.IsNullOrEmpty(imageKey))
+            if (string.IsNullOrWhiteSpace(imageKey))
             {
                 return null;
             }
 
-            if (imageKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                imageKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-                imageKey.StartsWith("/"))
+            if (imageKey.StartsWith("/"))
             {
+                return imageKey;
+            }
+
+            if (Uri.TryCreate(imageKey, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                var path = uri.AbsolutePath.TrimStart('/');
+                var restaurantIdx = path.IndexOf("restaurants/", StringComparison.OrdinalIgnoreCase);
+                if (restaurantIdx >= 0)
+                {
+                    var durableKey = Uri.UnescapeDataString(path.Substring(restaurantIdx));
+                    return await _storageService.GetPresignedUrlAsync(durableKey, TimeSpan.FromHours(1));
+                }
+
                 return imageKey;
             }
 
