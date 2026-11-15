@@ -23,6 +23,7 @@ namespace Tablo.Application.PlatformAdmin
         DateTime? SubscriptionStartUtc = null,
         DateTime? SubscriptionEndUtc = null,
         bool HasQrCode = false,
-        decimal? AnnualSubscriptionAmount = null
+        decimal? AnnualSubscriptionAmount = null,
+        bool CustomMenuThemeEnabled = false
     );
 }

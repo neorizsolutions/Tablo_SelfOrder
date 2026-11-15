@@ -10,7 +10,8 @@ namespace Tablo.Application.DigitalMenu
         string? Phone,
         string? LogoUrl,
         string Currency,
-        IReadOnlyList<PublicDigitalMenuCategoryResponse> Categories
+        IReadOnlyList<PublicDigitalMenuCategoryResponse> Categories,
+        Tablo.Application.Menu.MenuThemeResponse? Theme = null
     );
 
     public record PublicDigitalMenuCategoryResponse(

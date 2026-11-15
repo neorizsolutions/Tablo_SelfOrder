@@ -156,7 +156,9 @@ namespace Tablo.Application.DigitalMenu
                 restaurantPhone,
                 restaurantLogo,
                 currency,
-                categoryResponses
+                categoryResponses,
+                Tablo.Application.Menu.MenuThemeResponse.FromRestaurant(await _context.Restaurants.IgnoreQueryFilters()
+                    .AsNoTracking().SingleAsync(r => r.Id == restaurantId, cancellationToken))
             );
         }
 

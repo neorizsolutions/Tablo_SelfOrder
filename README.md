@@ -77,3 +77,5 @@ Support appears in the restaurant and Super Admin sidebars and opens a Coming So
 Menu and profile edits normalize signed S3 display URLs to durable object keys. Legacy stored S3 URLs are resolved through storage for renewed links. Tester checklists are in docs/TABLO_TESTER_WORKBOOK.html and docs/TABLO_QA_HANDOVER.md.
 
 RestoreOwnerCounterBillingPermission repairs legacy databases missing order.create and its standard RestaurantOwner role assignment. Counter Billing requires this permission as well as the restaurant module. Existing owner sessions must refresh their access token (or sign in again) after this permission repair.
+
+Counter Billing resolves catalog image keys through the storage service before returning thumbnails. Customer menus default to Tablo green and white. Super Admin can enable custom menu themes per restaurant from its profile; authorized restaurant users can then save primary and accent colors in Settings. Switching customization off immediately restores default colors on subsequent guest menu loads. Apply AddRestaurantMenuTheme before deploying this feature.

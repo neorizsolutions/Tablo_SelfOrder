@@ -179,3 +179,11 @@
   margin-left: 0.5rem;
 }
 
+
+.digital-menu-container { background: #ffffff; }
+.digital-menu-header { background: var(--menu-primary, #008a3b); color: var(--menu-on-primary, #ffffff); }
+.digital-menu-pill.active { background: var(--menu-primary, #008a3b); border-color: var(--menu-primary, #008a3b); color: var(--menu-on-primary, #ffffff); box-shadow: none; }
+.digital-item-price { color: var(--menu-text-primary, #008a3b); }
+.digital-category-title { border-color: var(--menu-accent, #006b2e); }
+
+.digital-category-title { border-left: 3px solid var(--menu-accent, #006b2e); padding-left: .75rem; }

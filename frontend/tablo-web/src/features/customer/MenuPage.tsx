@@ -1,3 +1,4 @@
+import { menuThemeStyle } from './menuTheme';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { fetchPublicMenu, createPublicOrder } from '../../services/api';
@@ -272,7 +273,7 @@ export default function MenuPage() {
   }
 
   return (
-    <div className="mp-root">
+    <div className="mp-root" style={menuThemeStyle(menu.theme)}>
       {/* Header */}
       <header className="relative pt-8 pb-6 px-5 bg-gradient-to-b from-green-50 to-white border-b border-gray-200 shadow-sm z-10">
         <div className="flex items-center gap-4 relative z-10">
