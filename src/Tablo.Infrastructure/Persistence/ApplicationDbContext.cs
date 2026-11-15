@@ -24,6 +24,7 @@ namespace Tablo.Infrastructure.Persistence
             _encryptionService = encryptionService;
         }
 
+        public DbSet<PlatformBusinessRecord> PlatformBusinessRecords => Set<PlatformBusinessRecord>();
         public DbSet<Restaurant> Restaurants => Set<Restaurant>();
         public DbSet<Employee> Employees => Set<Employee>();
         public DbSet<Role> Roles => Set<Role>();
@@ -71,6 +72,11 @@ namespace Tablo.Infrastructure.Persistence
                     v => _encryptionService.Decrypt(v)
                 );
 
+            modelBuilder.Entity<PlatformBusinessRecord>().HasIndex(x => new { x.Kind, x.RestaurantId, x.Reference }).IsUnique();
+            modelBuilder.Entity<PlatformBusinessRecord>().Property(x => x.Amount).HasPrecision(12, 2);
+            modelBuilder.Entity<Restaurant>().Property(x => x.AnnualSubscriptionAmount).HasPrecision(12, 2);
+            modelBuilder.Entity<PlatformBusinessRecord>().HasOne(x => x.Restaurant).WithMany()
+                .HasForeignKey(x => x.RestaurantId).OnDelete(DeleteBehavior.Restrict);
             base.OnModelCreating(modelBuilder);
 
             // Configure AuditLog

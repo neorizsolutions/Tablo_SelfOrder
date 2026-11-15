@@ -10,7 +10,7 @@ namespace Tablo.Application.Common.Interfaces
     public interface IOrderService
     {
         Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, CancellationToken cancellationToken = default);
-        Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default);
+        Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default, System.DateOnly? date = null);
         Task<OrderResponse> GetOrderByIdAsync(Guid id, CancellationToken cancellationToken = default);
         Task<OrderResponse> CancelOrderAsync(Guid id, CancellationToken cancellationToken = default);
         Task<OrderResponse> GetOrderByPublicTokenForScannerAsync(string publicOrderToken, CancellationToken cancellationToken = default);

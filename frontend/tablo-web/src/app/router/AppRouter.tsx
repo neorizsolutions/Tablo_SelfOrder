@@ -1,3 +1,4 @@
+import { SupportPage } from '../../features/platform/SupportPage';
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '../providers/AuthProvider';
@@ -29,6 +30,8 @@ const CounterBillingPage = React.lazy(() => import('../../features/counter-billi
 
 // Platform Admin Flow
 const PlatformDashboardPage = React.lazy(() => import('../../features/platform/pages/PlatformDashboardPage').then(module => ({ default: module.PlatformDashboardPage })));
+const PlatformBusinessPage = React.lazy(() => import('../../features/platform/pages/PlatformBusinessPage').then(module => ({ default: module.PlatformBusinessPage })));
+const PlatformOperationsPage = React.lazy(() => import('../../features/platform/pages/PlatformOperationsPage').then(module => ({ default: module.PlatformOperationsPage })));
 const PlatformRestaurantsPage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantsPage').then(module => ({ default: module.PlatformRestaurantsPage })));
 const PlatformRestaurantProfilePage = React.lazy(() => import('../../features/platform/pages/PlatformRestaurantProfilePage').then(module => ({ default: module.PlatformRestaurantProfilePage })));
 const PlatformOrdersPage = React.lazy(() => import('../../features/platform/pages/PlatformOrdersPage').then(module => ({ default: module.PlatformOrdersPage })));
@@ -73,6 +76,7 @@ export const AppRouter: React.FC = () => {
               </Route>
               <Route path="/dashboard/stock" element={<Navigate to="/stock" replace />} />
               <Route path="/profile" element={<RestaurantProfilePage />} />
+              <Route path="/support" element={<SupportPage showEmergencyEmail />} />
               <Route path="/settings" element={<RestaurantSettingsPage />} />
 
               {/* Module-gated routes */}
@@ -100,9 +104,14 @@ export const AppRouter: React.FC = () => {
             {/* ── Platform Admin Routes ─────────────────────────────── */}
             <Route element={<ProtectedRoute requiredRole="PlatformAdmin" />}>
               <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
+              <Route path="/platform/billing" element={<PlatformBusinessPage key="payment" kind="payment" />} />
+              <Route path="/platform/business-reports" element={<PlatformBusinessPage key="reports" kind="reports" />} />
+              <Route path="/platform/attention" element={<PlatformOperationsPage key="attention" mode="attention" />} />
+              <Route path="/platform/renewals" element={<PlatformOperationsPage key="renewals" mode="renewals" />} />
               <Route path="/platform/restaurants" element={<PlatformRestaurantsPage />} />
               <Route path="/platform/restaurants/:id" element={<PlatformRestaurantProfilePage />} />
               <Route path="/platform/orders" element={<PlatformOrdersPage />} />
+              <Route path="/platform/support" element={<SupportPage />} />
               <Route path="/platform/audit-logs" element={<PlatformAuditLogsPage />} />
               <Route path="/platform/exception-logs" element={<PlatformExceptionLogsPage />} />
             </Route>

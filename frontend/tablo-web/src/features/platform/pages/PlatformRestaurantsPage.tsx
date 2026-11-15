@@ -33,7 +33,7 @@ export const PlatformRestaurantsPage: React.FC = () => {
     restaurantName: '',
     ownerUsername: '',
     ownerEmail: '',
-    ownerPassword: ''
+    ownerPassword: '', annualSubscriptionAmount: ''
   });
 
   const loadRestaurants = useCallback(async () => {
@@ -92,10 +92,10 @@ export const PlatformRestaurantsPage: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      const res = await createPlatformRestaurant(addForm);
+      const res = await createPlatformRestaurant({ ...addForm, annualSubscriptionAmount: Number(addForm.annualSubscriptionAmount) });
       if (res.succeeded) {
         setShowAddModal(false);
-        setAddForm({ restaurantName: '', ownerUsername: '', ownerEmail: '', ownerPassword: '' });
+        setAddForm({ restaurantName: '', ownerUsername: '', ownerEmail: '', ownerPassword: '', annualSubscriptionAmount: '' });
         loadRestaurants();
       } else {
         setError(res.message || 'Failed to create restaurant');
@@ -357,6 +357,11 @@ export const PlatformRestaurantsPage: React.FC = () => {
                     placeholder="Min 8 characters"
                   />
                 </div>
+                <label className="grid gap-1 text-sm font-medium">Annual subscription fee (INR)
+                  <input className="rounded-lg border px-3 py-2" type="number" min="0.01" max="9999999999.99" step="0.01" required
+                    value={addForm.annualSubscriptionAmount}
+                    onChange={event => setAddForm({ ...addForm, annualSubscriptionAmount: event.target.value })} />
+                </label>
                 <div className="pt-4 flex justify-end gap-3 border-t border-gray-100">
                   <Button type="button" variant="outline" onClick={() => setShowAddModal(false)}>
                     Cancel

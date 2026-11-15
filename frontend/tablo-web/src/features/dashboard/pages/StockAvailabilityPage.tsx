@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import React, { useState, useEffect, useMemo } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardContent } from '../../../components/ui/Card';
@@ -25,14 +26,16 @@ import {
   FileText,
 } from 'lucide-react';
 
-type FilterTab = 'all' | 'attention' | 'reserved' | 'untracked';
+type FilterTab = 'low' | 'out' | 'all' | 'attention' | 'reserved' | 'untracked';
 
 export const StockAvailabilityPage: React.FC = () => {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [params] = useSearchParams();
+  const stockFilter = params.get('filter');
+  const [activeTab, setActiveTab] = useState<FilterTab>(stockFilter === 'low' || stockFilter === 'out' ? stockFilter : 'all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -224,15 +227,16 @@ export const StockAvailabilityPage: React.FC = () => {
 
         totalOnHand += onHand;
         totalReserved += reserved;
-        totalAvailable += avail;
+        if (item.isAvailable && item.isActive) totalAvailable += avail;
 
-        if (avail <= 0 || !item.isAvailable) {
+        if (avail <= 0 || !item.isAvailable || !item.isActive) {
           soldOutCount++;
         } else if (item.lowStockThreshold !== null && avail <= item.lowStockThreshold) {
           lowStockCount++;
         }
       } else {
         untrackedCount++;
+        if (!item.isAvailable || !item.isActive) soldOutCount++;
       }
     });
 
@@ -257,7 +261,15 @@ export const StockAvailabilityPage: React.FC = () => {
       if (!matchesSearch) return false;
 
       // Tab match
+      if (activeTab === 'low' || activeTab === 'out') {
+        if (!item.stockTrackingEnabled) return false;
+        const available = item.availableQuantity ?? Math.max(0, (item.stockQuantity ?? 0) - (item.reservedQuantity ?? 0));
+        return activeTab === 'out'
+          ? available <= 0
+          : item.isActive && item.isAvailable && available > 0 && item.lowStockThreshold != null && available <= item.lowStockThreshold;
+      }
       if (activeTab === 'attention') {
+        if (!item.isAvailable || !item.isActive) return true;
         if (!item.stockTrackingEnabled) return false;
         const avail = item.availableQuantity ?? Math.max(0, (item.stockQuantity ?? 0) - (item.reservedQuantity ?? 0));
         const isSoldOut = avail <= 0 || !item.isAvailable;
@@ -343,43 +355,43 @@ export const StockAvailabilityPage: React.FC = () => {
               <span className="text-2xl font-black text-emerald-700">{metrics.totalAvailable}</span>
               <span className="text-[11px] text-gray-500 font-medium">units</span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1">On-hand minus reserved</p>
+            <p className="text-[10px] text-gray-400 mt-1">Tracked units available after checkout holds</p>
           </div>
 
           <div className="bg-white p-4 border border-gray-200 rounded-xl shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500">Physical On-Hand</span>
+              <span className="text-xs font-semibold text-gray-500">On-hand Stock</span>
               <Layers className="w-4 h-4 text-blue-600" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-gray-900">{metrics.totalOnHand}</span>
               <span className="text-[11px] text-gray-500 font-medium">units</span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1">Total physical count</p>
+            <p className="text-[10px] text-gray-400 mt-1">Tracked units in stock, including holds</p>
           </div>
 
           <div className="bg-white p-4 border border-gray-200 rounded-xl shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500">Active Reserved</span>
+              <span className="text-xs font-semibold text-gray-500">Reserved for Checkout</span>
               <Clock className="w-4 h-4 text-amber-600" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-amber-600">{metrics.totalReserved}</span>
               <span className="text-[11px] text-gray-500 font-medium">held</span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1">Held by in-flight orders</p>
+            <p className="text-[10px] text-gray-400 mt-1">Units held for pending online checkouts</p>
           </div>
 
           <div className="bg-white p-4 border border-gray-200 rounded-xl shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500">Low Stock Alert</span>
+              <span className="text-xs font-semibold text-gray-500">Low Stock</span>
               <AlertTriangle className="w-4 h-4 text-orange-600" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-orange-600">{metrics.lowStockCount}</span>
               <span className="text-[11px] text-gray-500 font-medium">items</span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1">At or below threshold</p>
+            <p className="text-[10px] text-gray-400 mt-1">Sellable items at or below their low-stock threshold</p>
           </div>
 
           <div className="bg-white p-4 border border-gray-200 rounded-xl shadow-xs">
@@ -391,10 +403,11 @@ export const StockAvailabilityPage: React.FC = () => {
               <span className="text-2xl font-black text-rose-600">{metrics.soldOutCount}</span>
               <span className="text-[11px] text-gray-500 font-medium">items</span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1">0 available or toggled off</p>
+            <p className="text-[10px] text-gray-400 mt-1">Tracked items with zero sellable units, plus items switched off</p>
           </div>
         </div>
 
+        {(activeTab === "low" || activeTab === "out") && <h2 className="text-lg font-semibold">{activeTab === "low" ? "Low Stock Items" : "Out of Stock Items"}</h2>}
         {/* Filter Tabs */}
         <div className="flex items-center gap-2 border-b border-gray-200 pb-2">
           <button
@@ -485,7 +498,7 @@ export const StockAvailabilityPage: React.FC = () => {
                           : Math.max(0, onHand - reserved);
 
                         const isTracked = item.stockTrackingEnabled;
-                        const isSoldOut = isTracked && (avail <= 0 || !item.isAvailable);
+                        const isSoldOut = !item.isAvailable || !item.isActive || (isTracked && avail <= 0);
                         const isLow = isTracked && !isSoldOut && item.lowStockThreshold !== null && avail <= item.lowStockThreshold;
 
                         return (
@@ -515,7 +528,7 @@ export const StockAvailabilityPage: React.FC = () => {
                                   {!isTracked ? (
                                     <Badge variant="slate" size="sm">Untracked</Badge>
                                   ) : isSoldOut ? (
-                                    <Badge variant="rose" size="sm">Sold Out</Badge>
+                                    <Badge variant="rose" size="sm">{!item.isAvailable || !item.isActive ? "Off" : "Sold Out"}</Badge>
                                   ) : isLow ? (
                                     <Badge variant="amber" size="sm">Low Stock ({avail})</Badge>
                                   ) : (

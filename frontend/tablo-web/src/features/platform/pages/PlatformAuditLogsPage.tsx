@@ -1,3 +1,4 @@
+import { NavLink } from "react-router-dom";
 import React, { useEffect, useState } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
@@ -61,6 +62,10 @@ export const PlatformAuditLogsPage: React.FC = () => {
 
   return (
     <AppShell>
+      <nav aria-label="Log views" className="mb-4 flex gap-4 text-sm">
+        <NavLink className={({ isActive }) => isActive ? 'font-bold text-emerald-800' : 'underline'} to="/platform/audit-logs">Audit Logs</NavLink>
+        <NavLink className={({ isActive }) => isActive ? 'font-bold text-emerald-800' : 'underline'} to="/platform/exception-logs">Exception Logs</NavLink>
+      </nav>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Audit Logs</h1>
