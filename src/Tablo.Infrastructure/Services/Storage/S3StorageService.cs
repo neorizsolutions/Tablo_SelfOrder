@@ -82,8 +82,7 @@ namespace Tablo.Infrastructure.Services.Storage
         {
             if (string.IsNullOrEmpty(_bucketName))
             {
-                _logger.LogWarning("S3 BucketName is not configured. Returning dummy URL.");
-                return $"https://dummy-s3-url.com/{prefix}/{fileName}";
+                throw new Tablo.Domain.Exceptions.DomainException("Image storage is not configured.");
             }
 
             var objectKey = $"{prefix.TrimEnd('/')}/{fileName}";
@@ -157,9 +156,15 @@ namespace Tablo.Infrastructure.Services.Storage
                 return Task.FromResult(string.Empty);
             }
             
-            if (objectKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || objectKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            if (Uri.TryCreate(objectKey, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
-                return Task.FromResult(objectKey);
+                var expectedHost = $"{_bucketName}.s3";
+                if (!uri.Host.StartsWith(expectedHost + ".", StringComparison.OrdinalIgnoreCase) ||
+                    !uri.Host.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase))
+                    return Task.FromResult(objectKey);
+
+                objectKey = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
             }
 
             string cacheKey = $"tablo:s3-presigned-url:{objectKey}";
@@ -179,8 +184,9 @@ namespace Tablo.Infrastructure.Services.Storage
 
                 var url = _s3Client.GetPreSignedURL(request);
                 
-                // Cache for 55 minutes so it expires safely before the actual S3 signature (60 mins).
-                _cache.Set(cacheKey, url, TimeSpan.FromMinutes(55));
+                // Leave time for clients to fetch the image before the signature expires.
+                if (expiration > TimeSpan.FromMinutes(5))
+                    _cache.Set(cacheKey, url, expiration - TimeSpan.FromMinutes(5));
                 
                 return Task.FromResult(url);
             }

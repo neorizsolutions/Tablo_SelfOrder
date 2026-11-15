@@ -63,3 +63,13 @@ Set these variables in the Vercel Production environment and rebuild after chang
 | `VITE_SIGNALR_BASE_URL` | `https://tablo-api.x9dm3bczf8578.ap-south-1.cs.amazonlightsail.com` |
 
 Add the exact Vercel site origin to the Lightsail API CORS allowlist alongside the existing production origins. After deployment, smoke-test the homepage, a direct link to login, sign-in, a QR menu, and inventory updates over SignalR.
+
+## Super Admin operations
+
+Tablo Billing lists paid and overdue restaurants and restaurants without a recorded payment. Each verified payment has a printable receipt with a stable bill number, payment reference, and next renewal date. The browser print dialog can save a copy as PDF.
+
+The dashboard links to Needs Attention (/platform/attention) for restaurant access and setup checks, and Renewals (/platform/renewals) for annual subscription monitoring. Renewal status uses UTC calendar days and highlights dates due within 30 days and overdue dates. A recorded subscription end date takes precedence over the one-year registration anniversary. After confirming payment, a Super Admin can save the next renewal date, which is recorded in Audit Logs. Draft reminder opens an email draft for the owner. Manage access opens the restaurant profile for manual block or restore.
+
+Set the recurring annual fee in INR when adding a restaurant or edit it from its Super Admin profile. Tablo Billing (/platform/billing) uses the configured fee for subsequent renewals and records verified bank transfers, UPI, card, and cash payments with their next renewal date in one transaction. Existing restaurants can have an unset fee until an admin configures it. The dashboard and Business Reports show configured annual fees and actual collections separately. Monthly collections use the recorded payment date in UTC. The Logs menu contains Audit Logs and Exception Logs. Support Cases and Follow-ups are hidden for future use. Apply the AddPlatformBusinessRecords and AddRestaurantAnnualFee database migrations before using these flows.
+
+Support appears in the restaurant and Super Admin sidebars and opens a Coming Soon page.

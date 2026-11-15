@@ -61,6 +61,7 @@ namespace Tablo.Api.Controllers.v1
         /// </summary>
         [HttpGet("me")]
         [Authorize]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<ActionResult<ApiResponse<MeResponse>>> Me()
         {
             var response = await _authService.GetCurrentUserAsync();

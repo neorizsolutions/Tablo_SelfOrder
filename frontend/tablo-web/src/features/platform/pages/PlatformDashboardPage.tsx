@@ -4,12 +4,30 @@ import { fetchPlatformDashboardSummary, AccessStatus } from '../../../services/a
 import type { PlatformDashboardSummary } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
-import { Building2, DollarSign, XCircle, ShieldAlert } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { XCircle } from 'lucide-react';
+import { useRestaurantOperations } from '../restaurantOperations';
+import { getBusinessRecords, inr, utcToday, type BusinessRecord } from '../businessApi';
+
+import { Link, useNavigate } from 'react-router-dom';
 
 export const PlatformDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [summary, setSummary] = useState<PlatformDashboardSummary | null>(null);
+  const { entries, error: operationsError } = useRestaurantOperations();
+  const [business, setBusiness] = useState<BusinessRecord[] | null>(null);
+  const [businessError, setBusinessError] = useState(false);
+  const [billingAttempt, setBillingAttempt] = useState(0);
+  const today = utcToday();
+
+  useEffect(() => {
+    let active = true;
+    void getBusinessRecords().then(result => {
+      if (!result.succeeded || !result.data) throw new Error();
+      if (active) setBusiness(result.data);
+    }).catch(() => { if (active) setBusinessError(true); });
+    return () => { active = false; };
+  }, [billingAttempt]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,84 +78,31 @@ export const PlatformDashboardPage: React.FC = () => {
     <AppShell>
       <div className="space-y-8 select-none max-w-7xl mx-auto pb-10">
         <div className="mb-8">
-          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Platform Overview</h1>
-          <p className="text-gray-500 text-sm mt-2 font-medium">Monitor restaurants, orders and platform health across TABLO.</p>
+          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Super Admin Overview</h1>
+          <p className="text-gray-500 text-sm mt-2 font-medium">Monitor restaurant access across Tablo.</p>
         </div>
 
-        {/* KPIs Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Total Revenue */}
-          <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200">
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Total Revenue</p>
-                  <div className="flex items-baseline gap-2">
-                    <p className="text-3xl font-bold text-gray-900">₹{(summary.totalRevenue ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                  </div>
-                  <p className="text-[11px] font-medium text-gray-400 mt-2">Lifetime paid volume</p>
-                </div>
-                <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
-                  <DollarSign className="w-5 h-5" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Today's Revenue */}
-          <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200">
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Today's Revenue</p>
-                  <div className="flex items-baseline gap-2">
-                    <p className="text-3xl font-bold text-gray-900">₹{(summary.todayRevenue ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                  </div>
-                  <p className="text-[11px] font-medium text-gray-400 mt-2">Today's paid volume</p>
-                </div>
-                <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
-                  <DollarSign className="w-5 h-5" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Restaurants & Status */}
-          <div onClick={() => navigate('/platform/restaurants')} className="cursor-pointer">
-            <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200 h-full">
-              <CardContent className="p-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Restaurants</p>
-                    <div className="flex items-baseline gap-2">
-                      <p className="text-3xl font-bold text-gray-900">{summary.totalRestaurants}</p>
-                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                        {summary.activeRestaurants} active
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-2">
-                      {(summary.blockedRestaurants ?? 0) > 0 ? (
-                        <span className="text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200 flex items-center gap-1">
-                          <ShieldAlert className="w-3 h-3" /> {summary.blockedRestaurants} blocked
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-medium text-gray-400">0 blocked restaurants</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-gray-50 text-gray-600 rounded-xl border border-gray-200">
-                    <Building2 className="w-5 h-5" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-
+        {operationsError && <p role="alert" className="text-sm text-red-700">Setup and renewal counts could not be loaded.</p>}
+        {businessError && <p role="alert" className="text-sm text-red-700">Subscription payments could not be loaded. <button type="button" className="underline" onClick={() => { setBusinessError(false); setBillingAttempt(attempt => attempt + 1); }}>Retry</button></p>}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          {[
+            { label: 'Restaurants', value: summary.totalRestaurants, path: '/platform/restaurants' },
+            { label: 'Active restaurants', value: summary.activeRestaurants, path: '/platform/restaurants' },
+            { label: 'Blocked restaurants', value: summary.blockedRestaurants ?? 0, path: '/platform/attention' },
+            { label: 'Needs attention', value: entries?.filter(entry => entry.reasons.length > 0).length, path: '/platform/attention' },
+            { label: 'Due within 30 days', value: entries?.filter(entry => entry.days >= 0 && entry.days <= 30).length, path: '/platform/renewals?status=upcoming' },
+            { label: 'Overdue renewals', value: entries?.filter(entry => entry.days < 0).length, path: '/platform/renewals?status=overdue' },
+            { label: 'Annual subscription fees', value: entries && inr.format(entries.reduce((total, entry) => total + (entry.restaurant.annualSubscriptionAmount ?? 0), 0)), path: '/platform/business-reports' },
+            { label: 'Subscription payments this month', value: business && inr.format(business.filter(entry => entry.kind === 'payment' && entry.date.startsWith(today.slice(0, 7))).reduce((sum, entry) => sum + (entry.amount ?? 0), 0)), path: '/platform/business-reports' },
+          ].map(({ label, value, path }) => (
+            <Link key={label} to={path} className="rounded-xl border border-gray-200 bg-white p-5 hover:border-emerald-500">
+              <p className="text-sm font-medium text-gray-600">{label}</p>
+              <p className="mt-2 text-3xl font-bold">{value ?? '—'}</p>
+            </Link>
+          ))}
         </div>
-
         {/* Recent Activity Sections */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 gap-8">
           {/* Recent Restaurants */}
           <Card className="border border-gray-100 shadow-sm">
             <CardHeader className="border-b border-gray-50 bg-gray-50/50 pb-4">
@@ -185,39 +150,6 @@ export const PlatformDashboardPage: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* Recent Orders */}
-          <Card className="border border-gray-100 shadow-sm">
-            <CardHeader className="border-b border-gray-50 bg-gray-50/50 pb-4">
-              <CardTitle className="text-sm font-semibold text-gray-800">Recent Paid Orders</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {summary.recentOrders.length === 0 ? (
-                <div className="p-8 text-center">
-                  <p className="text-sm text-gray-500 font-medium">No recent paid orders.</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-50">
-                  {summary.recentOrders.map(o => (
-                    <div key={o.id} className="p-4 hover:bg-gray-50/80 transition-colors flex justify-between items-center">
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">#{o.orderNumber}</span>
-                          <span className="font-semibold text-gray-900 text-sm truncate max-w-[180px]" title={o.restaurantName}>{o.restaurantName}</span>
-                        </div>
-                        <p className="text-sm font-bold text-emerald-600">₹{o.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      </div>
-                      <div className="text-right flex flex-col items-end gap-1.5">
-                        <Badge variant={o.status === 'Paid' ? 'emerald' : 'slate'} size="sm">
-                          {o.status}
-                        </Badge>
-                        <p className="text-[11px] font-medium text-gray-400">{new Date(o.createdAtUtc).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </div>
       </div>
     </AppShell>

@@ -1,6 +1,6 @@
+import { useSearchParams } from "react-router-dom";
 import React, { useState, useEffect } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { adminApi } from '../../../services/api/adminApi';
 import type { OrderResponse, PlatformOrderResponse } from '../../../services/api/adminApi';
@@ -58,6 +58,10 @@ export const OrdersListPage: React.FC = () => {
     }).replace(',', ',');
   };
 
+  const [searchParams] = useSearchParams();
+  const todayOnly = searchParams.get('range') === 'today';
+  const orderDate = todayOnly ? new Date().toISOString().slice(0, 10) : undefined;
+
   const loadOrders = React.useCallback(async (currentPage: number = page) => {
     setLoading(true);
     setError(null);
@@ -79,7 +83,7 @@ export const OrdersListPage: React.FC = () => {
           setError(res.message ?? 'Failed to retrieve orders.');
         }
       } else {
-        const res = await adminApi.getOrders(currentPage, pageSize);
+        const res = await adminApi.getOrders(currentPage, pageSize, orderDate);
         if (res.succeeded && res.data) {
           const responseData = res.data as any;
           const itemsArray = Array.isArray(responseData.items)
@@ -101,7 +105,7 @@ export const OrdersListPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, user, pageSize]);
+  }, [page, user, pageSize, orderDate]);
 
   useEffect(() => {
     loadOrders(1);
@@ -117,7 +121,7 @@ export const OrdersListPage: React.FC = () => {
   });
 
   return (
-    <AppShell title="Live Orders Monitor">
+    <AppShell title={todayOnly ? "Today’s Orders (UTC)" : "Live Orders Monitor"}>
       <div className="space-y-6 print:hidden">
         {/* Controls block */}
         <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4 select-none">
@@ -205,87 +209,37 @@ export const OrdersListPage: React.FC = () => {
             <p className="font-semibold text-sm">No orders matching current filter.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredOrders.map(order => (
-              <div 
-                key={order.id}
-                onClick={() => user?.role === 'PlatformAdmin' ? setViewingOrder(order) : undefined}
-                className={user?.role === 'PlatformAdmin' ? 'cursor-pointer' : ''}
-              >
-                <Card 
-                  className={`transition-all bg-gray-50 backdrop-blur-md h-full ${user?.role === 'PlatformAdmin' ? 'hover:border-purple-500/50' : 'hover:border-gray-200'}`}
-                >
-                <CardHeader className="flex flex-row items-center justify-between border-b border-gray-200 pb-3">
-                  <div>
-                    <CardTitle className="text-base flex items-center gap-2">
-                      Order #{order.orderNumber}
-                      {user?.role === 'PlatformAdmin' && 'restaurantName' in order && (
-                        <Badge variant="slate" size="sm" className="ml-2 bg-gray-100 text-gray-700 border-gray-300">
-                          {order.restaurantName}
-                        </Badge>
-                      )}
-                    </CardTitle>
-                    <CardDescription>{formatDate(order.createdAtUtc)}</CardDescription>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),11rem))] gap-3">
+            {filteredOrders.map(order => {
+              const status = order.status.toUpperCase();
+              const itemCount = order.items.reduce((total, item) => total + item.quantity, 0);
+
+              return (
+                <article key={order.id} className="flex aspect-square min-h-fit flex-col justify-between gap-2 rounded-xl border border-gray-200 bg-white p-3">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-gray-900">Order #{order.orderNumber}</h3>
+                    <p className="text-xs text-gray-500">
+                      {itemCount} {itemCount === 1 ? 'item' : 'items'} · {formatDate(order.createdAtUtc)}
+                    </p>
+                    {user?.role === 'PlatformAdmin' && 'restaurantName' in order && <p className="text-xs text-gray-500">{order.restaurantName}</p>}
                   </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <Badge
-                      variant={
-                        order.status === 'PAID'
-                          ? 'emerald'
-                          : order.status === 'PENDINGPAYMENT'
-                          ? 'sky'
-                          : order.status === 'CANCELLED'
-                          ? 'rose'
-                          : 'amber'
-                      }
-                    >
-                      {order.status === 'PAID' ? 'PAID' : order.status === 'PENDINGPAYMENT' ? 'UNPAID' : order.status}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={status === 'PAID' ? 'emerald' : status === 'CANCELLED' ? 'rose' : 'slate'} size="sm">
+                      {status === 'PENDINGPAYMENT' ? 'UNPAID' : status}
                     </Badge>
-                    <span className="text-[10px] text-gray-400 font-semibold">{order.paymentStatus}</span>
+                    <span className="text-sm font-semibold tabular-nums">₹{order.total.toFixed(2)}</span>
+                    <button
+                      type="button"
+                      onClick={() => setViewingOrder(order)}
+                      aria-label={`Details for order ${order.orderNumber}`}
+                      className="rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    >
+                      Details
+                    </button>
                   </div>
-                </CardHeader>
-
-                <CardContent className="py-4 space-y-4">
-                  {/* Customer details banner */}
-                  {(order.customerName || order.customerPhone) && (
-                    <div className="p-3 bg-white/50 rounded-xl border border-gray-200 text-xs space-y-1">
-                      {order.customerName && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-400">Customer:</span>
-                          <span className="font-semibold text-gray-700">{order.customerName}</span>
-                        </div>
-                      )}
-                      {order.customerPhone && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-400">Phone:</span>
-                          <span className="font-semibold text-gray-700">{order.customerPhone}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Items Summary */}
-                  <div>
-                    <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-2">Order Items</span>
-                    <div className="space-y-1.5">
-                      {order.items.map(item => (
-                        <div key={item.id} className="flex justify-between items-center text-xs">
-                          <span className="text-gray-700 font-medium">{item.itemName}</span>
-                          <span className="text-gray-500">×{item.quantity}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Totals */}
-                    <div className="flex justify-between items-center pt-3 border-t border-gray-200 text-sm">
-                      <span className="font-medium text-gray-500">Total Bill</span>
-                      <span className="font-black text-gray-900">₹{order.total.toFixed(2)}</span>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
         
@@ -320,7 +274,7 @@ export const OrdersListPage: React.FC = () => {
               <div>
                 <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                   Order #{viewingOrder.orderNumber}
-                  {'restaurantName' in viewingOrder && (
+                  {user?.role === 'PlatformAdmin' && 'restaurantName' in viewingOrder && (
                     <Badge variant="amber" size="sm">{viewingOrder.restaurantName}</Badge>
                   )}
                 </h3>

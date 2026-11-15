@@ -7,13 +7,13 @@ import {
   Scan,
   BarChart3,
   Settings,
+  LifeBuoy,
   UserCheck,
   LogOut,
   Shield,
   Building,
   Building2,
   X,
-  ServerCrash,
   QrCode,
   Banknote,
     Layers,
@@ -104,6 +104,13 @@ const NAV_ITEMS: NavItemConfig[] = [
     roles: ['RestaurantOwner', 'Manager', 'Admin'],
   },
   {
+    label: 'Support',
+    path: '/support',
+    icon: <LifeBuoy className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['RestaurantOwner', 'Manager', 'Admin'],
+  },
+  {
     label: 'Settings',
     path: '/settings',
     icon: <Settings className="w-4 h-4" />,
@@ -126,23 +133,44 @@ const NAV_ITEMS: NavItemConfig[] = [
     roles: ['PlatformAdmin'],
   },
   {
-    label: 'Orders',
-    path: '/platform/orders',
-    icon: <ShoppingBag className="w-4 h-4" />,
-    isImplemented: true,
-    roles: ['PlatformAdmin'],
-  },
-  {
-    label: 'Audit Logs',
-    path: '/platform/audit-logs',
+    label: 'Needs Attention',
+    path: '/platform/attention',
     icon: <Shield className="w-4 h-4" />,
     isImplemented: true,
     roles: ['PlatformAdmin'],
   },
   {
-    label: 'Exception Logs',
-    path: '/platform/exception-logs',
-    icon: <ServerCrash className="w-4 h-4" />,
+    label: 'Renewals',
+    path: '/platform/renewals',
+    icon: <Banknote className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
+    label: 'Tablo Billing',
+    path: '/platform/billing',
+    icon: <Banknote className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
+    label: 'Business Reports',
+    path: '/platform/business-reports',
+    icon: <BarChart3 className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
+    label: 'Support',
+    path: '/platform/support',
+    icon: <LifeBuoy className="w-4 h-4" />,
+    isImplemented: true,
+    roles: ['PlatformAdmin'],
+  },
+  {
+    label: 'Logs',
+    path: '/platform/audit-logs',
+    icon: <Shield className="w-4 h-4" />,
     isImplemented: true,
     roles: ['PlatformAdmin'],
   },
@@ -219,7 +247,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           <div className="mx-4 mt-4 p-3 bg-gray-900 rounded-lg border border-gray-800 flex items-center gap-2.5 shadow-sm">
             <Shield className="w-4 h-4 text-gray-300" />
             <div className="truncate">
-              <p className="text-xs font-semibold text-white truncate">Platform Admin</p>
+              <p className="text-xs font-semibold text-white truncate">Super Admin</p>
               <p className="text-[10px] text-gray-400 font-medium tracking-wider uppercase">Administration</p>
             </div>
           </div>
@@ -276,9 +304,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <Avatar name={user?.name || user?.email || 'User'} size="md" />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-gray-900 truncate leading-snug">
-                {user?.name || 'User'}
+                {userRole === 'PlatformAdmin' ? 'Super Admin' : user?.name || 'User'}
               </p>
-              <p className="text-xs text-gray-500 truncate">{user?.role || 'Staff'}</p>
+              <p className="text-xs text-gray-500 truncate">{userRole === 'PlatformAdmin' ? 'Super Admin' : user?.role || 'Staff'}</p>
             </div>
           </div>
           <button

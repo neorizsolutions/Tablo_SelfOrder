@@ -111,9 +111,9 @@ export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMob
             <Avatar name={user?.name || user?.email || 'User'} size="sm" />
             <div className="hidden md:flex flex-col text-left">
               <span className="text-xs font-semibold text-gray-900 leading-none">
-                {user?.name || user?.email}
+                {user?.role === 'PlatformAdmin' ? 'Super Admin' : user?.name || user?.email}
               </span>
-              <span className="text-[10px] text-gray-500 mt-0.5">{user?.role}</span>
+              <span className="text-[10px] text-gray-500 mt-0.5">{user?.role === 'PlatformAdmin' ? 'Super Admin' : user?.role}</span>
             </div>
             <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
           </button>
@@ -122,11 +122,11 @@ export const Header: React.FC<HeaderProps> = ({ title = 'Dashboard', onToggleMob
           {dropdownOpen && (
             <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-xl shadow-lg py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="px-4 py-3 border-b border-gray-100">
-                <p className="text-xs font-bold text-gray-900 truncate">{user?.name}</p>
+                <p className="text-xs font-bold text-gray-900 truncate">{user?.role === 'PlatformAdmin' ? 'Super Admin' : user?.name}</p>
                 <p className="text-xs text-gray-500 truncate mt-0.5">{user?.email}</p>
                 <div className="flex items-center gap-2 mt-2">
                   <Badge variant="green" size="sm">
-                    {user?.role}
+                    {user?.role === 'PlatformAdmin' ? 'Super Admin' : user?.role}
                   </Badge>
                   {tenant && (
                     <span className="text-[11px] text-gray-500 truncate">
