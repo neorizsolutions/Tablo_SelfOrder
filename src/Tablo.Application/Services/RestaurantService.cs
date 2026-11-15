@@ -77,7 +77,7 @@ namespace Tablo.Application.Services
             
             if (request.Logo != null)
             {
-                restaurant.Logo = request.Logo;
+                restaurant.Logo = MenuService.NormalizeImageKey(request.Logo);
             }
             
             restaurant.LastModifiedUtc = DateTime.UtcNow;
@@ -302,18 +302,27 @@ namespace Tablo.Application.Services
 
         private async Task<string?> GetImageUrlAsync(string? imageKey)
         {
-            if (string.IsNullOrEmpty(imageKey))
+            if (string.IsNullOrWhiteSpace(imageKey))
             {
                 return null;
             }
 
-            if (imageKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || imageKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            if (imageKey.StartsWith("/"))
             {
                 return imageKey;
             }
 
-            if (imageKey.StartsWith("/"))
+            if (Uri.TryCreate(imageKey, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
+                var path = uri.AbsolutePath.TrimStart('/');
+                var restaurantIdx = path.IndexOf("restaurants/", StringComparison.OrdinalIgnoreCase);
+                if (restaurantIdx >= 0)
+                {
+                    var durableKey = Uri.UnescapeDataString(path.Substring(restaurantIdx));
+                    return await _storageService.GetPresignedUrlAsync(durableKey, TimeSpan.FromHours(1));
+                }
+
                 return imageKey;
             }
 
