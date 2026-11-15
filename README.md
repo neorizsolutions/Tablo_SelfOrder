@@ -75,3 +75,5 @@ Set the recurring annual fee in INR when adding a restaurant or edit it from its
 Support appears in the restaurant and Super Admin sidebars and opens a Coming Soon page.
 
 Menu and profile edits normalize signed S3 display URLs to durable object keys. Legacy stored S3 URLs are resolved through storage for renewed links. Tester checklists are in docs/TABLO_TESTER_WORKBOOK.html and docs/TABLO_QA_HANDOVER.md.
+
+RestoreOwnerCounterBillingPermission repairs legacy databases missing order.create and its standard RestaurantOwner role assignment. Counter Billing requires this permission as well as the restaurant module. Existing owner sessions must refresh their access token (or sign in again) after this permission repair.
