@@ -10,3 +10,12 @@ uploads/
 logs/
 tests/
 frontend/
+
+**/bin/
+**/obj/
+
+scratch/
+containers.json
+scratch_ls.json
+*.log
+.env.*

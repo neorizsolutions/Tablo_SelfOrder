@@ -197,20 +197,50 @@ namespace Tablo.Application.Services
 
         #endregion
 
-        private async Task<string?> GetImageUrlAsync(string? imageKey)
+        public static string? NormalizeImageKey(string? image)
         {
-            if (string.IsNullOrEmpty(imageKey))
+            if (string.IsNullOrWhiteSpace(image))
             {
                 return null;
             }
 
-            if (imageKey.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || imageKey.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            if (Uri.TryCreate(image, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             {
-                return imageKey;
+                var path = uri.AbsolutePath.TrimStart('/');
+                var restaurantIdx = path.IndexOf("restaurants/", StringComparison.OrdinalIgnoreCase);
+                if (restaurantIdx >= 0)
+                {
+                    return Uri.UnescapeDataString(path.Substring(restaurantIdx));
+                }
+            }
+
+            return image;
+        }
+
+        private async Task<string?> GetImageUrlAsync(string? imageKey)
+        {
+            if (string.IsNullOrWhiteSpace(imageKey))
+            {
+                return null;
             }
 
             if (imageKey.StartsWith("/"))
             {
+                return imageKey;
+            }
+
+            if (Uri.TryCreate(imageKey, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                var path = uri.AbsolutePath.TrimStart('/');
+                var restaurantIdx = path.IndexOf("restaurants/", StringComparison.OrdinalIgnoreCase);
+                if (restaurantIdx >= 0)
+                {
+                    var durableKey = Uri.UnescapeDataString(path.Substring(restaurantIdx));
+                    return await _storageService.GetPresignedUrlAsync(durableKey, TimeSpan.FromHours(1));
+                }
+
                 return imageKey;
             }
 
@@ -251,7 +281,7 @@ namespace Tablo.Application.Services
                 Name = request.Name,
                 Description = request.Description,
                 Price = request.Price,
-                Image = request.Image,
+                Image = NormalizeImageKey(request.Image),
                 IsAvailable = request.IsAvailable,
                 IsActive = request.IsActive,
                 DisplayOrder = request.DisplayOrder,
@@ -391,7 +421,7 @@ namespace Tablo.Application.Services
             item.Price = request.Price;
             if (request.Image != null)
             {
-                item.Image = request.Image;
+                item.Image = NormalizeImageKey(request.Image);
             }
             item.IsAvailable = request.IsAvailable;
             item.IsActive = request.IsActive;
