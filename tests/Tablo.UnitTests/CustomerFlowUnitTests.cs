@@ -207,7 +207,7 @@ namespace Tablo.UnitTests
             var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true, TaxEnabled = true, TaxRate = 10m };
             var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
             var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
-            
+
             var modifier1 = new MenuItemModifier { Name = "Extra Cheese", Price = 2.50m, IsActive = true, MenuItemId = item.Id, RestaurantId = restaurant.Id };
             var modifier2 = new MenuItemModifier { Name = "Mushrooms", Price = 1.50m, IsActive = true, MenuItemId = item.Id, RestaurantId = restaurant.Id };
 
@@ -349,7 +349,7 @@ namespace Tablo.UnitTests
             result.Should().NotBeNull();
             result.Image.Should().Contain("fake_url");
             result.Image.Should().Contain(".png");
-            
+
             var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
             dbItem!.Image.Should().Be(result.Image);
         }
@@ -413,7 +413,7 @@ namespace Tablo.UnitTests
             // Assert
             result.Should().NotBeNull();
             result.Image.Should().Be("existing_image.png"); // Should NOT be null
-            
+
             var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
             dbItem!.Image.Should().Be("existing_image.png");
         }
@@ -438,7 +438,7 @@ namespace Tablo.UnitTests
             // Assert
             result.Should().NotBeNull();
             result.Image.Should().Be("new_image.png"); // Explicit overwrite
-            
+
             var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
             dbItem!.Image.Should().Be("new_image.png");
         }
@@ -459,7 +459,7 @@ namespace Tablo.UnitTests
 
             // Act 1: Upload
             var uploadResult = await _menuService.UploadItemImageAsync(item.Id, fakeStream, "burger.png", "image/png");
-            
+
             // Act 2: Update without image
             var request = new UpdateMenuItemRequest(category.Id, "Burger", null, 15m, null, true, true, 1);
             var updateResult = await _menuService.UpdateItemAsync(item.Id, request);
@@ -550,7 +550,7 @@ namespace Tablo.UnitTests
             // Assert
             var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
             dbItem!.Image.Should().Be("existing_image.png");
-            
+
             // Clean up
             _fakeStorage.ThrowOnDelete = false;
         }
@@ -573,7 +573,7 @@ namespace Tablo.UnitTests
 
             // Assert
             await action.Should().ThrowAsync<KeyNotFoundException>();
-            
+
             var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
             dbItem!.Image.Should().Be("existing_image.png");
         }
@@ -592,7 +592,7 @@ namespace Tablo.UnitTests
 
             // Act 1: Remove
             var removeResult = await _menuService.RemoveItemImageAsync(item.Id);
-            
+
             // Act 2: Update without image
             var request = new UpdateMenuItemRequest(category.Id, "Burger", null, 15m, null, true, true, 1);
             var updateResult = await _menuService.UpdateItemAsync(item.Id, request);
@@ -610,7 +610,7 @@ namespace Tablo.UnitTests
             var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
             var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
             var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
-            
+
             var modifier = new MenuItemModifier { Name = "Extra Cheese", Price = 2.50m, IsActive = true, MenuItemId = item.Id, RestaurantId = restaurant.Id };
 
             await _dbContext.Restaurants.AddAsync(restaurant);
@@ -639,7 +639,7 @@ namespace Tablo.UnitTests
             var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
             var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
             var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
-            
+
             await _dbContext.Restaurants.AddAsync(restaurant);
             await _dbContext.RestaurantSettings.AddAsync(settings);
             await _dbContext.MenuCategories.AddAsync(category);
@@ -665,7 +665,7 @@ namespace Tablo.UnitTests
             var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
             var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
             var item = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
-            
+
             var modifier = new MenuItemModifier { Name = "Extra Cheese", Price = 2.50m, IsActive = false, MenuItemId = item.Id, RestaurantId = restaurant.Id }; // INACTIVE
 
             await _dbContext.Restaurants.AddAsync(restaurant);
@@ -693,11 +693,11 @@ namespace Tablo.UnitTests
             var restaurant = new Restaurant { Name = "Pizza Place", QrToken = "pizza_qr_cross" };
             var settings = new RestaurantSettings { RestaurantId = restaurant.Id, OrderingEnabled = true };
             var category = new MenuCategory { Name = "Pizzas", IsActive = true, RestaurantId = restaurant.Id };
-            
+
             var item1 = new MenuItem { Name = "Margherita", Price = 12.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
             var item2 = new MenuItem { Name = "Pepperoni", Price = 14.00m, IsActive = true, IsAvailable = true, MenuCategoryId = category.Id, RestaurantId = restaurant.Id };
-            
-            var modifierForItem2 = new MenuItemModifier { Name = "Extra Pepperoni", Price = 2.50m, IsActive = true, MenuItemId = item2.Id, RestaurantId = restaurant.Id }; 
+
+            var modifierForItem2 = new MenuItemModifier { Name = "Extra Pepperoni", Price = 2.50m, IsActive = true, MenuItemId = item2.Id, RestaurantId = restaurant.Id };
 
             await _dbContext.Restaurants.AddAsync(restaurant);
             await _dbContext.RestaurantSettings.AddAsync(settings);
@@ -725,11 +725,11 @@ namespace Tablo.UnitTests
             var settingsA = new RestaurantSettings { RestaurantId = tenantA.Id, OrderingEnabled = true };
             var catA = new MenuCategory { Name = "Menu A", IsActive = true, RestaurantId = tenantA.Id };
             var itemA = new MenuItem { Name = "Item A", Price = 5m, IsActive = true, IsAvailable = true, MenuCategoryId = catA.Id, RestaurantId = tenantA.Id };
-            
+
             var tenantB = new Restaurant { Name = "Restaurant B", QrToken = "qr_b_mod" };
             var catB = new MenuCategory { Name = "Menu B", IsActive = true, RestaurantId = tenantB.Id };
             var itemB = new MenuItem { Name = "Item B", Price = 10m, IsActive = true, IsAvailable = true, MenuCategoryId = catB.Id, RestaurantId = tenantB.Id };
-            var modifierB = new MenuItemModifier { Name = "Mod B", Price = 1m, IsActive = true, MenuItemId = itemB.Id, RestaurantId = tenantB.Id }; 
+            var modifierB = new MenuItemModifier { Name = "Mod B", Price = 1m, IsActive = true, MenuItemId = itemB.Id, RestaurantId = tenantB.Id };
 
             await _dbContext.Restaurants.AddRangeAsync(tenantA, tenantB);
             await _dbContext.RestaurantSettings.AddAsync(settingsA);
@@ -754,6 +754,78 @@ namespace Tablo.UnitTests
             private readonly long _length;
             public FakeLengthStream(long length) { _length = length; }
             public override long Length => _length;
+        }
+
+        [Fact]
+        public void NormalizeImageKey_ShouldExtractDurableKey_FromPresignedS3Url()
+        {
+            // Arrange
+            var presignedUrl = "https://tablo-menu-images-906950728569-ap-south-1-an.s3.ap-south-1.amazonaws.com/restaurants/tenant-123/menu/item-456/photo.png?X-Amz-Expires=3600&X-Amz-Signature=abc";
+
+            // Act
+            var normalized = Tablo.Application.Services.MenuService.NormalizeImageKey(presignedUrl);
+
+            // Assert
+            normalized.Should().Be("restaurants/tenant-123/menu/item-456/photo.png");
+        }
+
+        [Fact]
+        public async Task UpdateItemAsync_ShouldNormalizeImageKey_WhenPresignedUrlProvided()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem { Name = "Burger", Price = 10m, MenuCategoryId = category.Id, RestaurantId = tenantId, Image = "restaurants/tenant-123/menu/old.png" };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            var presignedUrl = "https://tablo-menu-images-906950728569-ap-south-1-an.s3.ap-south-1.amazonaws.com/restaurants/tenant-123/menu/new.png?X-Amz-Expires=3600";
+            var updateRequest = new Tablo.Application.Menu.UpdateMenuItemRequest(
+                MenuCategoryId: category.Id,
+                Name: "Burger Deluxe",
+                Description: "Tasty",
+                Price: 12m,
+                Image: presignedUrl,
+                IsAvailable: true,
+                IsActive: true,
+                DisplayOrder: 1
+            );
+
+            // Act
+            var updated = await _menuService.UpdateItemAsync(item.Id, updateRequest);
+
+            // Assert
+            var dbItem = await _dbContext.MenuItems.FindAsync(item.Id);
+            dbItem!.Image.Should().Be("restaurants/tenant-123/menu/new.png");
+        }
+
+        [Fact]
+        public async Task GetItemByIdAsync_ShouldResolvePresignedUrl_WhenAbsoluteS3UrlStoredInDb()
+        {
+            // Arrange
+            _fakeTenant.Set(Guid.NewGuid());
+            var tenantId = _fakeTenant.Id!.Value;
+            var category = new MenuCategory { Name = "Mains", RestaurantId = tenantId };
+            var item = new MenuItem
+            {
+                Name = "Burger",
+                Price = 10m,
+                MenuCategoryId = category.Id,
+                RestaurantId = tenantId,
+                Image = "https://tablo-menu-images-906950728569-ap-south-1-an.s3.ap-south-1.amazonaws.com/restaurants/tenant-123/menu/legacy.png?X-Amz-Expires=3600"
+            };
+            await _dbContext.MenuCategories.AddAsync(category);
+            await _dbContext.MenuItems.AddAsync(item);
+            await _dbContext.SaveChangesAsync();
+
+            // Act
+            var response = await _menuService.GetItemByIdAsync(item.Id);
+
+            // Assert
+            // FakeStorageService returns the objectKey passed to it
+            response.Image.Should().Be("restaurants/tenant-123/menu/legacy.png");
         }
 
         public void Dispose()

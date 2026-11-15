@@ -73,3 +73,5 @@ The dashboard links to Needs Attention (/platform/attention) for restaurant acce
 Set the recurring annual fee in INR when adding a restaurant or edit it from its Super Admin profile. Tablo Billing (/platform/billing) uses the configured fee for subsequent renewals and records verified bank transfers, UPI, card, and cash payments with their next renewal date in one transaction. Existing restaurants can have an unset fee until an admin configures it. The dashboard and Business Reports show configured annual fees and actual collections separately. Monthly collections use the recorded payment date in UTC. The Logs menu contains Audit Logs and Exception Logs. Support Cases and Follow-ups are hidden for future use. Apply the AddPlatformBusinessRecords and AddRestaurantAnnualFee database migrations before using these flows.
 
 Support appears in the restaurant and Super Admin sidebars and opens a Coming Soon page.
+
+Menu and profile edits normalize signed S3 display URLs to durable object keys. Legacy stored S3 URLs are resolved through storage for renewed links. Tester checklists are in docs/TABLO_TESTER_WORKBOOK.html and docs/TABLO_QA_HANDOVER.md.
