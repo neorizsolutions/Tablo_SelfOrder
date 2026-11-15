@@ -209,6 +209,8 @@ export interface PlatformRestaurantResponse {
   planName?: string | null;
   subscriptionStartUtc?: string | null;
   subscriptionEndUtc?: string | null;
+  hasQrCode: boolean;
+  annualSubscriptionAmount?: number | null;
 }
 
 export interface PagedResponse<T> {
@@ -261,6 +263,13 @@ export async function updatePlatformRestaurant(id: string, payload: any): Promis
   return apiClient(`/platformadmin/restaurants/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function updateRestaurantRenewalDate(id: string, renewalDate: string): Promise<ApiResponse<boolean>> {
+  return apiClient(`/platformadmin/restaurants/${id}/renewal-date`, {
+    method: 'PUT',
+    body: JSON.stringify({ renewalDate }),
   });
 }
 

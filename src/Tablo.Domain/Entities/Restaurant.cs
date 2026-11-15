@@ -20,6 +20,7 @@ namespace Tablo.Domain.Entities
         public SubscriptionPlan? Plan { get; set; }
         public DateTime? SubscriptionStartUtc { get; set; }
         public DateTime? SubscriptionEndUtc { get; set; }
+        public decimal? AnnualSubscriptionAmount { get; set; }
         
         // Navigation properties
         public RestaurantSettings? Settings { get; set; }

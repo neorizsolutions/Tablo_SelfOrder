@@ -84,7 +84,6 @@ namespace Tablo.Application.Services
                     TotalSales: g.Sum(x => x.LineTotal)
                 ))
                 .OrderByDescending(i => i.Quantity)
-                .Take(10)
                 .ToList();
 
             // Category Sales

@@ -21,6 +21,8 @@ namespace Tablo.Application.PlatformAdmin
         IReadOnlyList<string> EnabledModules,
         string? PlanName = null,
         DateTime? SubscriptionStartUtc = null,
-        DateTime? SubscriptionEndUtc = null
+        DateTime? SubscriptionEndUtc = null,
+        bool HasQrCode = false,
+        decimal? AnnualSubscriptionAmount = null
     );
 }

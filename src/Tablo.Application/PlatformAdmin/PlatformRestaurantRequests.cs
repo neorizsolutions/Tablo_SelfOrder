@@ -7,7 +7,8 @@ namespace Tablo.Application.PlatformAdmin
         string OwnerUsername,
         string OwnerEmail,
         string OwnerPassword,
-        List<string>? EnabledModules = null
+        List<string>? EnabledModules = null,
+        decimal? AnnualSubscriptionAmount = null
     );
 
     public record UpdatePlatformRestaurantRequest(
