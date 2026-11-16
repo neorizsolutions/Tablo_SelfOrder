@@ -74,8 +74,8 @@ export function RestaurantMenuTheme() {
       {theme?.enabled ? (
         <form className="space-y-4" onSubmit={event => void save(event)}>
           <fieldset disabled={saving}>
-            <legend className="mb-3 text-sm text-gray-600">Choose a color combination. Your menu keeps its white background.</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <legend className="mb-3 text-sm text-gray-600">Choose from {theme.presets.length} color combinations. Your menu keeps its white background.</legend>
+            <div className="grid max-h-96 gap-3 overflow-y-auto p-1 sm:grid-cols-2">
               {theme.presets.map(preset => {
                 const selected = theme.primaryColor.toLowerCase() === preset.primaryColor &&
                   theme.accentColor.toLowerCase() === preset.accentColor;
