@@ -8,6 +8,7 @@ namespace Tablo.Application.Menu
         string? TableNumber,
         string Currency,
         bool IsOrderingEnabled,
-        IEnumerable<PublicMenuCategoryResponse> Categories
+        IEnumerable<PublicMenuCategoryResponse> Categories,
+        MenuThemeResponse? Theme = null
     );
 }

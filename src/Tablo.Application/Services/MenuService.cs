@@ -1033,7 +1033,9 @@ namespace Tablo.Application.Services
                 tableNumber,
                 currency,
                 orderingEnabled,
-                publicCategories
+                publicCategories,
+                Tablo.Application.Menu.MenuThemeResponse.FromRestaurant(await _context.Restaurants.IgnoreQueryFilters()
+                    .AsNoTracking().SingleAsync(r => r.Id == restaurantId, cancellationToken))
             );
         }
     }

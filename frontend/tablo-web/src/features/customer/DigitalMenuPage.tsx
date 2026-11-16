@@ -1,3 +1,4 @@
+import { menuThemeStyle } from './menuTheme';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { fetchPublicDigitalMenu } from '../../services/api';
@@ -78,7 +79,7 @@ export const DigitalMenuPage: React.FC = () => {
   const totalItems = allCategories.reduce((acc: number, cat: PublicDigitalMenuCategoryResponse) => acc + cat.items.length, 0);
 
   return (
-    <div className="digital-menu-container">
+    <div className="digital-menu-container" style={menuThemeStyle(menu.theme)}>
       {isPreview && (
         <div className="bg-amber-500 text-white text-xs font-semibold py-2 px-4 flex items-center justify-center gap-2 sticky top-0 z-50 shadow-sm">
           <Eye className="w-4 h-4" />
@@ -97,16 +98,16 @@ export const DigitalMenuPage: React.FC = () => {
         )}
         <h1 className="text-2xl font-bold tracking-tight mb-2">{menu.restaurantName}</h1>
 
-        <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
           {menu.phone && (
             <div className="flex items-center gap-1">
-              <Phone className="w-3.5 h-3.5 text-sky-400" />
+              <Phone className="w-3.5 h-3.5" />
               <span>{menu.phone}</span>
             </div>
           )}
           {menu.address && (
             <div className="flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-rose-400" />
+              <MapPin className="w-3.5 h-3.5" />
               <span>{menu.address}</span>
             </div>
           )}

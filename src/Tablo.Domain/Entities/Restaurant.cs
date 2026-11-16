@@ -21,6 +21,9 @@ namespace Tablo.Domain.Entities
         public DateTime? SubscriptionStartUtc { get; set; }
         public DateTime? SubscriptionEndUtc { get; set; }
         public decimal? AnnualSubscriptionAmount { get; set; }
+        public bool CustomMenuThemeEnabled { get; set; }
+        public string MenuPrimaryColor { get; set; } = "#008a3b";
+        public string MenuAccentColor { get; set; } = "#006b2e";
         
         // Navigation properties
         public RestaurantSettings? Settings { get; set; }
