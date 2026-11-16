@@ -1,5 +1,5 @@
 using System;
-using System.Text.RegularExpressions;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Asp.Versioning;
@@ -10,6 +10,7 @@ using Tablo.Api.Common;
 using Tablo.Api.Filters;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.PlatformAdmin;
+using Tablo.Application.Menu;
 using Tablo.Domain.Common;
 using Tablo.Domain.Enums;
 using Tablo.Infrastructure.Persistence;
@@ -21,7 +22,8 @@ namespace Tablo.Api.Controllers.v1;
 public sealed class MenuThemeController(ApplicationDbContext db, ICurrentTenant tenant,
     IRestaurantEntitlementService entitlements, IAuditLogService audit) : ApiControllerBase
 {
-    public record ThemeResponse(bool Enabled, string PrimaryColor, string AccentColor);
+    public record ThemeResponse(bool Enabled, string PrimaryColor, string AccentColor,
+        IReadOnlyList<MenuThemePreset> Presets);
     public record ColorsRequest(string PrimaryColor, string AccentColor);
     public record AccessRequest(bool Enabled);
 
@@ -35,8 +37,9 @@ public sealed class MenuThemeController(ApplicationDbContext db, ICurrentTenant 
         var enabled = restaurant.CustomMenuThemeEnabled &&
             (await entitlements.HasModuleAsync(restaurant.Id, AppModules.DigitalMenu, ct) ||
              await entitlements.HasModuleAsync(restaurant.Id, AppModules.OnlineOrdering, ct));
+        var theme = MenuThemeResponse.FromRestaurant(restaurant);
         return Ok(ApiResponse<ThemeResponse>.Success(
-            new(enabled, restaurant.MenuPrimaryColor, restaurant.MenuAccentColor), "Menu theme retrieved."));
+            new(enabled, theme.PrimaryColor, theme.AccentColor, MenuThemeResponse.Presets), "Menu theme retrieved."));
     }
 
     [HttpPut]
@@ -50,8 +53,8 @@ public sealed class MenuThemeController(ApplicationDbContext db, ICurrentTenant 
             !(await entitlements.HasModuleAsync(restaurant.Id, AppModules.DigitalMenu, ct) ||
               await entitlements.HasModuleAsync(restaurant.Id, AppModules.OnlineOrdering, ct)))
             return Forbid();
-        if (!ValidColor(request.PrimaryColor) || !ValidColor(request.AccentColor))
-            return BadRequest("Use six-digit hex colors such as #008a3b.");
+        if (!MenuThemeResponse.IsPreset(request.PrimaryColor, request.AccentColor))
+            return BadRequest("Choose one of the available menu themes.");
         restaurant.MenuPrimaryColor = request.PrimaryColor.ToLowerInvariant();
         restaurant.MenuAccentColor = request.AccentColor.ToLowerInvariant();
         await audit.RecordEventAsync(AuditAction.RestaurantUpdated, restaurant.Id, null, "Customer menu colors updated.", ct);
@@ -73,6 +76,4 @@ public sealed class MenuThemeController(ApplicationDbContext db, ICurrentTenant 
         return Ok(ApiResponse<bool>.Success(true, "Theme access saved."));
     }
 
-    private static bool ValidColor(string? value) =>
-        value is not null && Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$");
 }

@@ -72,8 +72,7 @@
 .mp-root .bg-green-600 { background-color: var(--menu-primary, #008a3b); color: var(--menu-on-primary, #ffffff); }
 .mp-root .text-green-600 { color: var(--menu-text-primary, #008a3b); }
 .mp-root .border-green-600 { border-color: var(--menu-primary, #008a3b); }
-.mp-root .from-green-50 { --tw-gradient-from: color-mix(in srgb, var(--menu-primary, #008a3b) 8%, white); }
 .mp-root .mp-category-section h2 { border-color: var(--menu-accent, #006b2e); }
 
-.mp-root > header { background: linear-gradient(to bottom, color-mix(in srgb, var(--menu-primary, #008a3b) 8%, white), white); }
+.mp-root > header { background: #ffffff; border-bottom: 3px solid var(--menu-primary, #008a3b); }
 .mp-root .mp-category-section h2 { border-left: 3px solid var(--menu-accent, #006b2e); padding-left: .75rem; }
