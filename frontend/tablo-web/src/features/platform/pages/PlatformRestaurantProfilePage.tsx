@@ -1,3 +1,4 @@
+import { MenuThemeAccess } from '../components/MenuThemeControls';
 import { getRestaurantReadiness } from '../restaurantReadiness';
 import React, { useEffect, useState, useCallback } from 'react';
 import { AnnualFeeForm } from '../components/AnnualFeeForm';
@@ -493,6 +494,7 @@ export const PlatformRestaurantProfilePage: React.FC = () => {
               </CardContent>
             </Card>
 
+            <MenuThemeAccess key={restaurant.id + "-theme"} restaurantId={restaurant.id} initialEnabled={restaurant.customMenuThemeEnabled} />
             <AnnualFeeForm key={restaurant.id} restaurantId={restaurant.id} amount={restaurant.annualSubscriptionAmount} />
             {/* Platform Access Block / Restore Card */}
             <Card className="border-gray-200 shadow-sm">

@@ -16,6 +16,7 @@ using Tablo.Domain.Exceptions;
 using Tablo.Infrastructure.Persistence;
 using Tablo.Infrastructure.Services;
 using Xunit;
+using Moq;
 
 namespace Tablo.UnitTests
 {
@@ -41,7 +42,10 @@ namespace Tablo.UnitTests
 
             _dbContext = new ApplicationDbContext(options, _fakeTenant, new FakeEncryptionService());
             _entitlementService = new RestaurantEntitlementService(_dbContext, new FakeAuditLogService());
-            _counterBillingService = new CounterBillingService(_dbContext, _fakeTenant, _fakeUser, _fakeNotifier);
+            var storage = new Mock<IStorageService>();
+            storage.Setup(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string key, TimeSpan expiry, CancellationToken ct) => "https://images.example/" + key);
+            _counterBillingService = new CounterBillingService(_dbContext, _fakeTenant, _fakeUser, _fakeNotifier, storage.Object);
         }
 
         public void Dispose()
@@ -154,6 +158,17 @@ namespace Tablo.UnitTests
 
             await _dbContext.SaveChangesAsync();
             return (restaurant, category, item, item);
+        }
+
+        [Fact]
+        public async Task CounterMenu_ResolvesStoredImageThroughStorage()
+        {
+            var seeded = await SetupTestDataAsync();
+            seeded.item.Image = "restaurants/test/menu/latte.png";
+            await _dbContext.SaveChangesAsync();
+            var response = await _counterBillingService.GetCounterMenuAsync();
+            response.Categories.SelectMany(c => c.Items).Single().ImageUrl
+                .Should().Be("https://images.example/restaurants/test/menu/latte.png");
         }
 
         [Fact]

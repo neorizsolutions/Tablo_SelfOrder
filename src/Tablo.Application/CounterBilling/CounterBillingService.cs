@@ -21,17 +21,20 @@ namespace Tablo.Application.CounterBilling
         private readonly ICurrentTenant _currentTenant;
         private readonly ICurrentUser _currentUser;
         private readonly IInventoryNotifier _inventoryNotifier;
+        private readonly IStorageService _storageService;
 
         public CounterBillingService(
             IApplicationDbContext context,
             ICurrentTenant currentTenant,
             ICurrentUser currentUser,
-            IInventoryNotifier inventoryNotifier)
+            IInventoryNotifier inventoryNotifier,
+            IStorageService storageService)
         {
             _context = context;
             _currentTenant = currentTenant;
             _currentUser = currentUser;
             _inventoryNotifier = inventoryNotifier;
+            _storageService = storageService;
         }
 
         private Guid GetRequiredTenantId()
@@ -83,6 +86,14 @@ namespace Tablo.Application.CounterBilling
                     .ToDictionaryAsync(r => r.MenuItemId, r => r.Quantity, cancellationToken);
             }
 
+            var imageUrls = new Dictionary<Guid, string?>();
+            foreach (var item in items)
+            {
+                imageUrls[item.Id] = string.IsNullOrWhiteSpace(item.Image)
+                    ? null
+                    : await _storageService.GetPresignedUrlAsync(item.Image, TimeSpan.FromHours(1), cancellationToken);
+            }
+
             var categoryDtos = categories.Select(cat => new CounterCategoryDto
             {
                 Id = cat.Id,
@@ -103,7 +114,7 @@ namespace Tablo.Application.CounterBilling
                             Name = i.Name,
                             Description = i.Description,
                             Price = i.Price,
-                            ImageUrl = i.Image,
+                            ImageUrl = imageUrls[i.Id],
                             IsAvailable = i.IsAvailable,
                             StockTrackingEnabled = i.StockTrackingEnabled,
                             StockQuantity = i.StockQuantity,

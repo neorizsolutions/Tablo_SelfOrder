@@ -53,6 +53,7 @@ export interface PublicMenuCategoryResponse {
 }
 
 export interface PublicMenuResponse {
+  theme?: { primaryColor: string; accentColor: string };
   restaurantName: string;
   restaurantLogo: string | null;
   tableNumber: string;
@@ -210,6 +211,7 @@ export interface PlatformRestaurantResponse {
   subscriptionStartUtc?: string | null;
   subscriptionEndUtc?: string | null;
   hasQrCode: boolean;
+  customMenuThemeEnabled: boolean;
   annualSubscriptionAmount?: number | null;
 }
 
@@ -490,6 +492,7 @@ export interface PublicDigitalMenuCategoryResponse {
 }
 
 export interface PublicDigitalMenuResponse {
+  theme?: { primaryColor: string; accentColor: string };
   restaurantId: string;
   restaurantName: string;
   address: string | null;
