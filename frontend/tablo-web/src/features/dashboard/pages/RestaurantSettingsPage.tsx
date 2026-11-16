@@ -1,3 +1,4 @@
+import { RestaurantMenuTheme } from '../../platform/components/MenuThemeControls';
 import React, { useState, useEffect } from 'react';
 // Restaurant settings page for managing GST and QR token downloads
 import { AppShell } from '../../../components/layout/AppShell';
@@ -135,6 +136,7 @@ export const RestaurantSettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 select-none print:hidden">
             {/* Form column */}
             <div className="lg:col-span-2">
+              <RestaurantMenuTheme />
               <form onSubmit={handleSubmit}>
                 <Card className="bg-gray-50 border-gray-200">
                   <CardHeader className="border-b border-gray-200 pb-3">

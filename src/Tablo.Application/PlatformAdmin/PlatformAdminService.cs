@@ -369,7 +369,8 @@ namespace Tablo.Application.PlatformAdmin
                 restaurant.SubscriptionStartUtc,
                 restaurant.SubscriptionEndUtc,
                 !string.IsNullOrWhiteSpace(restaurant.QrToken),
-                restaurant.AnnualSubscriptionAmount
+                restaurant.AnnualSubscriptionAmount,
+                restaurant.CustomMenuThemeEnabled
             );
         }
 
