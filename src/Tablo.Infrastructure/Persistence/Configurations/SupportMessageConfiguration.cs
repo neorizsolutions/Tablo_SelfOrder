@@ -10,6 +10,9 @@ public class SupportMessageConfiguration : IEntityTypeConfiguration<SupportMessa
     {
         builder.ToTable("support_messages");
         builder.HasKey(m => m.Id);
+        builder.Property(m => m.EmailRestaurantName).HasMaxLength(200);
+        builder.Property(m => m.EmailNotificationStatus).HasMaxLength(40);
+        builder.HasIndex(m => new { m.EmailNotificationPending, m.EmailNotificationNextAttemptUtc });
         builder.Property(m => m.Body).HasMaxLength(4000).IsRequired();
         builder.Property(m => m.SenderName).HasMaxLength(50).IsRequired();
         builder.HasIndex(m => new { m.RestaurantId, m.CreatedUtc, m.Id });
