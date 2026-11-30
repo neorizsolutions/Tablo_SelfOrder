@@ -312,6 +312,26 @@ namespace Tablo.Api
                         }
                     }
                 }
+                else
+                {
+                    using (var scope = app.Services.CreateScope())
+                    {
+                        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                        if (dbContext.Database.IsNpgsql())
+                        {
+                            try
+                            {
+                                await dbContext.Database.MigrateAsync();
+                                Log.Information("Database migrations applied successfully in production.");
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Error(ex, "An error occurred during database migration on production startup.");
+                                throw;
+                            }
+                        }
+                    }
+                }
 
                 // Middleware pipeline
                 app.UseForwardedHeaders();
@@ -367,6 +387,7 @@ namespace Tablo.Api
                 app.UseRateLimiter();
 
                 app.UseAuthentication();
+                app.UseMiddleware<SupportAgentAccessMiddleware>();
                 app.UseAuthorization();
 
                 app.MapControllers();

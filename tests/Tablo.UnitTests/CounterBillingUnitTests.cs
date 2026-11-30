@@ -160,6 +160,120 @@ namespace Tablo.UnitTests
             return (restaurant, category, item, item);
         }
 
+        private async Task<CounterBillResponse> CreateUnpaidBillAsync()
+        {
+            var (_, _, item, _) = await SetupTestDataAsync();
+            return await _counterBillingService.SubmitCounterBillAsync(new SubmitCounterBillRequest
+            {
+                DeferPayment = true, IdempotencyKey = Guid.NewGuid().ToString(),
+                Items = new() { new() { MenuItemId = item.Id, Quantity = 1 } }
+            });
+        }
+
+        [Fact]
+        public async Task UnpaidBill_PersistsWithoutPayment_AndDeductsStockOnceOnRetry()
+        {
+            var (_, _, item, _) = await SetupTestDataAsync();
+            var request = new SubmitCounterBillRequest { DeferPayment = true, IdempotencyKey = "unpaid-retry", Items = new() { new() { MenuItemId = item.Id, Quantity = 1 } } };
+            var bill = await _counterBillingService.SubmitCounterBillAsync(request);
+            var retry = await _counterBillingService.SubmitCounterBillAsync(request);
+            retry.OrderId.Should().Be(bill.OrderId);
+            retry.PaymentStatus.Should().Be("Pending");
+            retry.AmountTendered.Should().Be(0);
+            retry.Payments.Should().BeEmpty();
+            (await _dbContext.Payments.CountAsync()).Should().Be(0);
+            item.StockQuantity.Should().Be(19);
+            (await _counterBillingService.GetUnpaidBillsAsync()).Should().ContainSingle(b => b.OrderId == bill.OrderId);
+        }
+
+        [Theory]
+        [InlineData("Cash")]
+        [InlineData("Card")]
+        [InlineData("UPI")]
+        [InlineData("Mixed")]
+        public async Task CollectPayment_SupportedMethods_PersistAndAreSafeToRetry(string method)
+        {
+            var bill = await CreateUnpaidBillAsync();
+            var parts = method == "Mixed"
+                ? new List<CounterPaymentDetail> { new() { Method = "Cash", Amount = 20 }, new() { Method = "Card", Amount = 30 }, new() { Method = "UPI", Amount = bill.Total - 50 } }
+                : new List<CounterPaymentDetail> { new() { Method = method, Amount = bill.Total } };
+            var cash = parts.Where(p => p.Method == "Cash").Sum(p => p.Amount);
+            var request = new CollectCounterPaymentRequest { Payments = parts, CashTendered = cash > 0 ? cash + 10 : 0 };
+            var paid = await _counterBillingService.CollectPaymentAsync(bill.OrderId, request);
+            var retry = await _counterBillingService.CollectPaymentAsync(bill.OrderId, request);
+            paid.PaymentStatus.Should().Be("Paid");
+            paid.PaymentMethod.Should().Be(method);
+            retry.Payments.Sum(p => p.Amount).Should().Be(bill.Total);
+            retry.Payments.Should().HaveCount(parts.Count);
+            retry.ChangeGiven.Should().Be(cash > 0 ? 10 : 0);
+            (await _dbContext.Payments.CountAsync()).Should().Be(parts.Count);
+            (await _dbContext.MenuItems.SingleAsync()).StockQuantity.Should().Be(19);
+            (await _counterBillingService.GetUnpaidBillsAsync()).Should().BeEmpty();
+            var loaded = await _counterBillingService.GetBillByIdAsync(bill.OrderId);
+            loaded.PaymentStatus.Should().Be("Paid");
+            loaded.Payments.Sum(p => p.Amount).Should().Be(bill.Total);
+        }
+
+        [Theory]
+        [InlineData("Cash", 1, 1)]
+        [InlineData("Cash", 108, 108)]
+        [InlineData("Cash", 107, 100)]
+        [InlineData("Card", 107, 1)]
+        [InlineData("Cheque", 107, 0)]
+        [InlineData("UPI", -107, 0)]
+        [InlineData("UPI", 107.001, 0)]
+        public async Task CollectPayment_InvalidAmountsOrMethods_LeavesBillUnpaid(string method, decimal amount, decimal tendered)
+        {
+            var bill = await CreateUnpaidBillAsync();
+            var act = () => _counterBillingService.CollectPaymentAsync(bill.OrderId, new CollectCounterPaymentRequest
+            {
+                Payments = new() { new() { Method = method, Amount = amount } }, CashTendered = tendered
+            });
+            await act.Should().ThrowAsync<DomainException>();
+            (await _dbContext.Payments.CountAsync()).Should().Be(0);
+            (await _counterBillingService.GetBillByIdAsync(bill.OrderId)).PaymentStatus.Should().Be("Pending");
+        }
+
+        [Fact]
+        public async Task CollectPayment_DuplicateMethod_AndChangedPaidDetails_AreRejected()
+        {
+            var bill = await CreateUnpaidBillAsync();
+            var duplicate = () => _counterBillingService.CollectPaymentAsync(bill.OrderId, new CollectCounterPaymentRequest
+            {
+                Payments = new() { new() { Method = "UPI", Amount = 50 }, new() { Method = "UPI", Amount = bill.Total - 50 } }
+            });
+            await duplicate.Should().ThrowAsync<DomainException>();
+            await _counterBillingService.CollectPaymentAsync(bill.OrderId, new CollectCounterPaymentRequest { Payments = new() { new() { Method = "Card", Amount = bill.Total } } });
+            var changed = () => _counterBillingService.CollectPaymentAsync(bill.OrderId, new CollectCounterPaymentRequest { Payments = new() { new() { Method = "UPI", Amount = bill.Total } } });
+            await changed.Should().ThrowAsync<DomainException>();
+            (await _dbContext.Payments.CountAsync()).Should().Be(1);
+        }
+
+        [Fact]
+        public async Task CancelUnpaidCounterBill_RestoresStock_AndRejectsLaterPayment()
+        {
+            var bill = await CreateUnpaidBillAsync();
+            var orders = new Tablo.Application.Services.OrderService(_dbContext, _fakeTenant, _fakeNotifier, new Mock<IStorageService>().Object);
+            await orders.CancelOrderAsync(bill.OrderId);
+            (await _dbContext.MenuItems.SingleAsync()).StockQuantity.Should().Be(20);
+            (await _counterBillingService.GetUnpaidBillsAsync()).Should().BeEmpty();
+            var collect = () => _counterBillingService.CollectPaymentAsync(bill.OrderId, new CollectCounterPaymentRequest { Payments = new() { new() { Method = "UPI", Amount = bill.Total } } });
+            await collect.Should().ThrowAsync<DomainException>();
+            var cancelAgain = () => orders.CancelOrderAsync(bill.OrderId);
+            await cancelAgain.Should().ThrowAsync<DomainException>();
+            (await _dbContext.MenuItems.SingleAsync()).StockQuantity.Should().Be(20);
+        }
+
+        [Fact]
+        public async Task UnpaidBills_AndCollection_AreTenantScoped()
+        {
+            var bill = await CreateUnpaidBillAsync();
+            _fakeTenant.Id = Guid.NewGuid();
+            (await _counterBillingService.GetUnpaidBillsAsync()).Should().BeEmpty();
+            var act = () => _counterBillingService.CollectPaymentAsync(bill.OrderId, new CollectCounterPaymentRequest { Payments = new() { new() { Method = "UPI", Amount = bill.Total } } });
+            await act.Should().ThrowAsync<KeyNotFoundException>();
+        }
+
         [Fact]
         public async Task CounterMenu_ResolvesStoredImageThroughStorage()
         {

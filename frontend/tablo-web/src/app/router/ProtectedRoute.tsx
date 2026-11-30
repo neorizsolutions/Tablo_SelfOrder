@@ -23,6 +23,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ requiredRole, re
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  if (user?.role === 'SupportAgent' && location.pathname !== '/support') {
+    return <Navigate to="/support" replace />;
+  }
+
   const modules = user?.enabledModules ?? tenant?.enabledModules ?? [];
   if (requiresInventory && modules.includes('DigitalMenu') &&
       !modules.some(module => ['OnlineOrdering', 'CounterBilling', 'Reports'].includes(module))) {

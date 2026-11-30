@@ -25,6 +25,7 @@ namespace Tablo.Infrastructure.Persistence
         }
 
         public DbSet<PlatformBusinessRecord> PlatformBusinessRecords => Set<PlatformBusinessRecord>();
+        public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
         public DbSet<Restaurant> Restaurants => Set<Restaurant>();
         public DbSet<Employee> Employees => Set<Employee>();
         public DbSet<Role> Roles => Set<Role>();
@@ -49,6 +50,16 @@ namespace Tablo.Infrastructure.Persistence
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
+            var supportRoleId = Guid.Parse("7f0941ba-9058-4837-bf21-a5de5b3d6210");
+            var supportCreated = new DateTime(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc);
+            modelBuilder.Entity<Role>().HasData(new Role { Id = supportRoleId, Name = "SupportAgent", CreatedUtc = supportCreated });
+            modelBuilder.Entity<Employee>().HasData(new Employee
+            {
+                Id = Guid.Parse("07d320bc-620b-4fd3-aa48-1dedb64913e5"), RoleId = supportRoleId,
+                Username = "Tablo Support", Email = "support@tablo.com", CreatedUtc = supportCreated,
+                PasswordHash = "350000.80512D2D3860104BB3B32CACAF7BD3AD.F512484B21440711DB34F090B437E8A5D6D8551307FBEBA995325AC120908ABA"
+            });
 
             // Apply Encryption to RestaurantSettings Secrets
             modelBuilder.Entity<RestaurantSettings>()
@@ -93,6 +104,7 @@ namespace Tablo.Infrastructure.Persistence
             // When IsTenantSet is false (e.g., unauthenticated public endpoints or Platform Admin),
             // filters are bypassed. Services are responsible for scoping queries appropriately.
             // Platform Admin service methods use IgnoreQueryFilters() for intentional cross-tenant access.
+            modelBuilder.Entity<SupportMessage>().HasQueryFilter(m => !_currentTenant.IsTenantSet || m.RestaurantId == _currentTenant.Id);
             modelBuilder.Entity<Employee>().HasQueryFilter(e => !_currentTenant.IsTenantSet || e.RestaurantId == _currentTenant.Id);
             
             // Roles can be global (RestaurantId == null) or tenant-specific

@@ -146,6 +146,53 @@ namespace Tablo.IntegrationTests
             fetchedBill.OrderNumber.Should().Be(bill.OrderNumber);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CounterBilling_PrintBeforePayment_SettlementIsAtomicAndRetrySafe(bool mixed)
+        {
+            var suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+            var (client, restaurantId, _) = await CreateRestaurantWithModulesAsync(suffix, new() { AppModules.CounterBilling, AppModules.Reports });
+            var catRes = await client.PostAsJsonAsync("/api/v1/menu/categories", new CreateMenuCategoryRequest("Food", null, 1, true));
+            catRes.EnsureSuccessStatusCode();
+            var category = (await catRes.Content.ReadFromJsonAsync<ApiResponse<MenuCategoryResponse>>())!.Data!;
+            var itemRes = await client.PostAsJsonAsync("/api/v1/menu/items", new CreateMenuItemRequest(
+                MenuCategoryId: category.Id, Name: "Meal", Description: null, Image: null, Price: 100m,
+                IsAvailable: true, IsActive: true, DisplayOrder: 1, StockTrackingEnabled: true, StockQuantity: 10, LowStockThreshold: 2));
+            itemRes.EnsureSuccessStatusCode();
+            var itemId = (await itemRes.Content.ReadFromJsonAsync<ApiResponse<MenuItemResponse>>())!.Data!.Id;
+            var submit = new SubmitCounterBillRequest { DeferPayment = true, IdempotencyKey = Guid.NewGuid().ToString(), Items = new() { new() { MenuItemId = itemId, Quantity = 1 } } };
+            var createRes = await client.PostAsJsonAsync("/api/v1/counter/billing/submit", submit);
+            createRes.EnsureSuccessStatusCode();
+            var bill = (await createRes.Content.ReadFromJsonAsync<ApiResponse<CounterBillResponse>>())!.Data!;
+            bill.PaymentStatus.Should().Be("Pending");
+            bill.Payments.Should().BeEmpty();
+            var unpaidRes = await client.GetFromJsonAsync<ApiResponse<List<CounterBillResponse>>>("/api/v1/counter/billing/bills/unpaid");
+            unpaidRes!.Data.Should().Contain(b => b.OrderId == bill.OrderId);
+            var parts = mixed ? new List<CounterPaymentDetail> { new() { Method = "Cash", Amount = 20 }, new() { Method = "Card", Amount = 30 }, new() { Method = "UPI", Amount = bill.Total - 50 } }
+                : new List<CounterPaymentDetail> { new() { Method = "UPI", Amount = bill.Total } };
+            var payment = new CollectCounterPaymentRequest { Payments = parts, CashTendered = mixed ? 50 : 0 };
+            // Independent HTTP requests exercise the row lock with separate DbContexts.
+            var attempts = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => client.PostAsJsonAsync($"/api/v1/counter/billing/bills/{bill.OrderId}/payments", payment)));
+            foreach (var attempt in attempts)
+            {
+                attempt.StatusCode.Should().Be(HttpStatusCode.OK);
+                var paid = (await attempt.Content.ReadFromJsonAsync<ApiResponse<CounterBillResponse>>())!.Data!;
+                paid.PaymentStatus.Should().Be("Paid");
+                paid.Payments.Sum(p => p.Amount).Should().Be(bill.Total);
+                paid.ChangeGiven.Should().Be(mixed ? 30 : 0);
+            }
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var payments = await db.Payments.IgnoreQueryFilters().Where(p => p.OrderId == bill.OrderId).ToListAsync();
+            payments.Should().HaveCount(parts.Count);
+            payments.Sum(p => p.Amount).Should().Be(bill.Total);
+            (await db.MenuItems.IgnoreQueryFilters().SingleAsync(i => i.Id == itemId)).StockQuantity.Should().Be(9);
+            var retryRes = await client.PostAsJsonAsync("/api/v1/counter/billing/submit", submit);
+            retryRes.EnsureSuccessStatusCode();
+            (await retryRes.Content.ReadFromJsonAsync<ApiResponse<CounterBillResponse>>())!.Data!.PaymentStatus.Should().Be("Paid");
+        }
+
         [Fact]
         public async Task CounterBilling_WhenModuleDisabled_ReturnsForbidden()
         {

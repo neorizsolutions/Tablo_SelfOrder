@@ -76,7 +76,7 @@ export const AppRouter: React.FC = () => {
               </Route>
               <Route path="/dashboard/stock" element={<Navigate to="/stock" replace />} />
               <Route path="/profile" element={<RestaurantProfilePage />} />
-              <Route path="/support" element={<SupportPage showEmergencyEmail />} />
+              <Route path="/support" element={<SupportPage />} />
               <Route path="/settings" element={<RestaurantSettingsPage />} />
 
               {/* Module-gated routes */}

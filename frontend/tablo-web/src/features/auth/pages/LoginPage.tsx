@@ -22,7 +22,7 @@ export const LoginPage: React.FC = () => {
     if (isAuthenticated && !isLoading && user) {
       let from = (location.state as any)?.from?.pathname;
       if (!from || from === '/dashboard' || from === '/platform/dashboard' || from === '/login') {
-        from = user.role === 'PlatformAdmin' ? '/platform/dashboard' : '/dashboard';
+        from = user.role === 'SupportAgent' ? '/support' : user.role === 'PlatformAdmin' ? '/platform/dashboard' : '/dashboard';
       }
       navigate(from, { replace: true });
     }
