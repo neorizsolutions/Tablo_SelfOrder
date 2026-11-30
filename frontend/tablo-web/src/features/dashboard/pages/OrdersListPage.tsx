@@ -1,5 +1,7 @@
+import { isValidDateRange, localDateString, orderDateRange, type OrderDatePreset } from '../orderDateRange';
+import { KitchenSlip } from '../../counter-billing/KitchenSlip';
 import { useSearchParams } from "react-router-dom";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Badge } from '../../../components/ui/Badge';
 import { adminApi } from '../../../services/api/adminApi';
@@ -15,6 +17,7 @@ import { counterBillingApi, type CounterBillResponse } from '../../../services/a
 
 export const OrdersListPage: React.FC = () => {
   const { user } = useAuth();
+  const isPlatformAdmin = user?.role === 'PlatformAdmin';
   const [orders, setOrders] = useState<(OrderResponse | PlatformOrderResponse)[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
@@ -58,16 +61,40 @@ export const OrdersListPage: React.FC = () => {
     }).replace(',', ',');
   };
 
-  const [searchParams] = useSearchParams();
-  const todayOnly = searchParams.get('range') === 'today';
-  const orderDate = todayOnly ? new Date().toISOString().slice(0, 10) : undefined;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const today = localDateString(new Date());
+  const requestedRange = searchParams.get('range');
+  const customStart = searchParams.get('start') || today;
+  const customEnd = searchParams.get('end') || today;
+  const preset: OrderDatePreset = requestedRange === 'week' || requestedRange === 'month' ? requestedRange
+    : requestedRange === 'custom' && isValidDateRange(customStart, customEnd) ? 'custom' : 'today';
+  const [customOpen, setCustomOpen] = useState(preset === 'custom');
+  const [draftStart, setDraftStart] = useState(customStart);
+  const [draftEnd, setDraftEnd] = useState(customEnd);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const { startDate, endDate, startUtc, endUtc } = orderDateRange(preset, today, customStart, customEnd);
+  const requestVersion = useRef(0);
+  const selectRange = (range: OrderDatePreset) => {
+    setDateError(null);
+    setCustomOpen(range === 'custom');
+    if (range === 'custom') return;
+    setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('range', range); next.delete('start'); next.delete('end'); return next; });
+  };
+  const applyCustomRange = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!isValidDateRange(draftStart, draftEnd)) { setDateError('Select valid dates with the end date on or after the start date.'); return; }
+    setDateError(null);
+    setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('range', 'custom'); next.set('start', draftStart); next.set('end', draftEnd); return next; });
+  };
 
-  const loadOrders = React.useCallback(async (currentPage: number = page) => {
+  const loadOrders = React.useCallback(async (currentPage: number = 1) => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
-      if (user?.role === 'PlatformAdmin') {
+      if (isPlatformAdmin) {
         const res = await adminApi.getPlatformOrders();
+        if (version !== requestVersion.current) return;
         if (res.succeeded && res.data) {
           const responseData = res.data as any;
           const itemsArray = Array.isArray(responseData)
@@ -83,7 +110,8 @@ export const OrdersListPage: React.FC = () => {
           setError(res.message ?? 'Failed to retrieve orders.');
         }
       } else {
-        const res = await adminApi.getOrders(currentPage, pageSize, orderDate);
+        const res = await adminApi.getOrders(currentPage, pageSize, undefined, startUtc, endUtc);
+        if (version !== requestVersion.current) return;
         if (res.succeeded && res.data) {
           const responseData = res.data as any;
           const itemsArray = Array.isArray(responseData.items)
@@ -101,28 +129,54 @@ export const OrdersListPage: React.FC = () => {
         }
       }
     } catch (err) { console.error(err);
-      setError('An error occurred while loading orders.');
+      if (version === requestVersion.current) setError('An error occurred while loading orders.');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [page, user, pageSize, orderDate]);
+  }, [isPlatformAdmin, pageSize, startUtc, endUtc]);
 
   useEffect(() => {
-    loadOrders(1);
+    setPage(1);
+    setOrders([]);
+    void loadOrders(1);
   }, [loadOrders]);
 
   const filteredOrders = (orders || []).filter(order => {
+    const created = new Date(order.createdAtUtc).getTime();
+    const matchesDate = created >= new Date(startUtc).getTime() && created < new Date(endUtc).getTime();
     const matchesStatus = filterStatus === 'ALL' || order.status === filterStatus;
     const matchesSearch =
       order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (order.customerName && order.customerName.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (order.customerPhone && order.customerPhone.includes(searchQuery));
-    return matchesStatus && matchesSearch;
+    return matchesDate && matchesStatus && matchesSearch;
   });
 
   return (
-    <AppShell title={todayOnly ? "Today’s Orders (UTC)" : "Live Orders Monitor"}>
+    <AppShell title="Orders">
       <div className="space-y-6 print:hidden">
+        <div className="bg-white p-4 border border-gray-200 rounded-2xl space-y-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Order date filter">
+            {([{ value: 'today', label: 'Today' }, { value: 'week', label: 'This Week' }, { value: 'month', label: 'This Month' }, { value: 'custom', label: 'Custom Dates' }] as const).map(option => (
+              <button key={option.value} type="button" aria-pressed={option.value === 'custom' ? customOpen : !customOpen && preset === option.value}
+                onClick={() => selectRange(option.value)}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold border ${(option.value === 'custom' ? customOpen : !customOpen && preset === option.value) ? 'bg-green-600 border-green-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {customOpen && <form onSubmit={applyCustomRange} className="flex flex-wrap items-end gap-3">
+            <label className="text-sm text-gray-700">From date
+              <input required type="date" value={draftStart} onChange={e => setDraftStart(e.target.value)} className="block border border-gray-300 rounded-lg p-2 mt-1" />
+            </label>
+            <label className="text-sm text-gray-700">To date
+              <input required type="date" min={draftStart || undefined} value={draftEnd} onChange={e => setDraftEnd(e.target.value)} className="block border border-gray-300 rounded-lg p-2 mt-1" />
+            </label>
+            <button type="submit" className="rounded-lg bg-green-600 text-white px-4 py-2 font-semibold text-sm">Apply Dates</button>
+          </form>}
+          {dateError && <p role="alert" className="text-sm text-rose-700">{dateError}</p>}
+          <p className="text-xs text-gray-500">Showing {startDate === endDate ? startDate : `${startDate} to ${endDate}`} · Local time ({Intl.DateTimeFormat().resolvedOptions().timeZone})</p>
+        </div>
         {/* Controls block */}
         <div className="bg-gray-50 p-4 border border-gray-200 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4 select-none">
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -221,7 +275,7 @@ export const OrdersListPage: React.FC = () => {
                     <p className="text-xs text-gray-500">
                       {itemCount} {itemCount === 1 ? 'item' : 'items'} · {formatDate(order.createdAtUtc)}
                     </p>
-                    {user?.role === 'PlatformAdmin' && 'restaurantName' in order && <p className="text-xs text-gray-500">{order.restaurantName}</p>}
+                    {isPlatformAdmin && 'restaurantName' in order && <p className="text-xs text-gray-500">{order.restaurantName}</p>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={status === 'PAID' ? 'emerald' : status === 'CANCELLED' ? 'rose' : 'slate'} size="sm">
@@ -268,13 +322,13 @@ export const OrdersListPage: React.FC = () => {
       </div>
 
       {viewingOrder && (
-        <div className="fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
+        <div className="print:hidden fixed inset-0 bg-gray-50/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none">
           <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-2xl overflow-hidden relative shadow-2xl flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-white/50">
               <div>
                 <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                   Order #{viewingOrder.orderNumber}
-                  {user?.role === 'PlatformAdmin' && 'restaurantName' in viewingOrder && (
+                  {isPlatformAdmin && 'restaurantName' in viewingOrder && (
                     <Badge variant="amber" size="sm">{viewingOrder.restaurantName}</Badge>
                   )}
                 </h3>
@@ -383,7 +437,7 @@ export const OrdersListPage: React.FC = () => {
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-50"
               >
                 <Printer className="w-4 h-4" />
-                {printLoading ? 'Loading Receipt...' : 'Print Thermal Receipt (80mm)'}
+                {printLoading ? 'Loading Receipt...' : 'Print Receipt + Kitchen Slip (80mm)'}
               </button>
 
             </div>
@@ -393,7 +447,7 @@ export const OrdersListPage: React.FC = () => {
 
       {/* ── THERMAL RECEIPT PRINT TEMPLATE (80mm width standard) ──────────── */}
       {receiptBill && (
-        <div className="hidden print:block text-black bg-white p-2 font-mono text-xs w-[80mm] mx-auto leading-tight">
+        <div className="connected-thermal-receipt hidden print:block text-black bg-white p-2 font-mono text-xs w-[80mm] mx-auto leading-tight">
           <div className="text-center pb-2 border-b border-black border-dashed">
             <h2 className="text-base font-bold uppercase tracking-wider">
               {receiptBill.restaurantName}
@@ -408,7 +462,7 @@ export const OrdersListPage: React.FC = () => {
                 Tel: {receiptBill.restaurantPhone}
               </p>
             )}
-            <p className="text-sm font-bold mt-1">RECEIPT REPRINT</p>
+            <p className="text-sm font-bold mt-1">{receiptBill.paymentStatus === 'Paid' ? 'PAID RECEIPT — REPRINT' : 'UNPAID BILL — REPRINT'}</p>
           </div>
 
           <div className="py-2 border-b border-black border-dashed space-y-0.5 text-[11px]">
@@ -419,7 +473,7 @@ export const OrdersListPage: React.FC = () => {
             <div className="flex justify-between">
               <span>Date:</span>
               <span>
-                {new Date(receiptBill.paidAtUtc).toLocaleString()}
+                {new Date(receiptBill.createdAtUtc || receiptBill.paidAtUtc).toLocaleString()}
               </span>
             </div>
             <div className="flex justify-between">
@@ -492,26 +546,19 @@ export const OrdersListPage: React.FC = () => {
               <span>TOTAL:</span>
               <span>₹{receiptBill.total.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>Amount Paid:</span>
-              <span>
-                ₹{receiptBill.amountTendered.toFixed(2)}
-              </span>
-            </div>
-            {receiptBill.changeGiven > 0 && (
-              <div className="flex justify-between font-bold text-xs">
-                <span>Change Due:</span>
-                <span>
-                  ₹{receiptBill.changeGiven.toFixed(2)}
-                </span>
-              </div>
-            )}
+            {receiptBill.paymentStatus === 'Paid' ? <>
+              <p className="font-bold">Payment: {receiptBill.paymentMethod}</p>
+              {(receiptBill.payments || []).map(part => <div key={part.method} className="flex justify-between"><span>{part.method}:</span><span>₹{part.amount.toFixed(2)}</span></div>)}
+              {receiptBill.changeGiven > 0 && <div className="flex justify-between"><span>Change:</span><span>₹{receiptBill.changeGiven.toFixed(2)}</span></div>}
+            </> : <p className="font-bold">UNPAID — Amount due: ₹{receiptBill.total.toFixed(2)}</p>}
           </div>
 
           <div className="pt-3 text-center text-[10px]">
             <p>Thank you for visiting!</p>
             <p className="mt-0.5">Please visit us again.</p>
           </div>
+          <KitchenSlip bill={receiptBill} reprint />
+
         </div>
       )}
     </AppShell>

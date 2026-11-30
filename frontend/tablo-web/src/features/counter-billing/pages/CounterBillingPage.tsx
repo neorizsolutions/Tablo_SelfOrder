@@ -1,3 +1,4 @@
+import { KitchenSlip } from '../KitchenSlip';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import {
@@ -20,6 +21,7 @@ import {
   type CounterItemDto,
   type CounterModifierDto,
   type CounterBillResponse,
+  type CounterPaymentDetail,
 } from '../../../services/api/counterBillingApi';
 
 interface CartLineItem {
@@ -52,13 +54,34 @@ export const CounterBillingPage: React.FC = () => {
   const [itemForModifiers, setItemForModifiers] = useState<CounterItemDto | null>(null);
   const [selectedModIds, setSelectedModIds] = useState<string[]>([]);
 
-  // Cash Collection Modal
+  const [paymentMode, setPaymentMode] = useState<'Cash' | 'Card' | 'UPI' | 'Mixed'>('Cash');
+  const [splitCash, setSplitCash] = useState('');
+  const [splitCard, setSplitCard] = useState('');
+  const [splitUpi, setSplitUpi] = useState('');
+  const [unpaidBills, setUnpaidBills] = useState<CounterBillResponse[]>([]);
+  const [showUnpaidBills, setShowUnpaidBills] = useState(false);
+  const [unpaidLoading, setUnpaidLoading] = useState(false);
+  const [billError, setBillError] = useState<string | null>(null);
+
+  const loadUnpaidBills = async () => {
+    setUnpaidLoading(true);
+    setBillError(null);
+    try {
+      const res = await counterBillingApi.getUnpaidBills();
+      if (res.succeeded && res.data) setUnpaidBills(res.data);
+      else setBillError(res.message || 'Unable to load unpaid bills.');
+    } catch { setBillError('Unable to load unpaid bills. Please retry.'); }
+    finally { setUnpaidLoading(false); }
+  };
+
+  // Payment Collection Modal
   const [isCashModalOpen, setIsCashModalOpen] = useState<boolean>(false);
   const [amountTenderedStr, setAmountTenderedStr] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Completed Bill / Receipt View
+  const [isBillReprint, setIsBillReprint] = useState(false);
   const [completedBill, setCompletedBill] = useState<CounterBillResponse | null>(null);
 
   // Past Bill Lookup Modal
@@ -95,25 +118,6 @@ export const CounterBillingPage: React.FC = () => {
   useEffect(() => {
     loadMenu();
   }, [loadMenu]);
-
-  // Keyboard shortcuts: '/' focuses search, 'F2' starts new bill, 'Escape' closes modals
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      } else if (e.key === 'F2') {
-        e.preventDefault();
-        handleNewBill();
-      } else if (e.key === 'Escape') {
-        if (itemForModifiers) setItemForModifiers(null);
-        else if (isCashModalOpen) setIsCashModalOpen(false);
-        else if (isLookupModalOpen) setIsLookupModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [itemForModifiers, isCashModalOpen, isLookupModalOpen]);
 
   // Flattened items for search and category filtering
   const filteredItems = useMemo(() => {
@@ -260,58 +264,68 @@ export const CounterBillingPage: React.FC = () => {
     setSelectedModIds([]);
   };
 
-  // Open Cash Modal
+  // Save the priced bill and deduct stock once, before collecting payment.
+  const handleCreateBill = async () => {
+    if (!cartItems.length || isSubmitting || completedBill) return;
+    setIsSubmitting(true);
+    setBillError(null);
+    try {
+      const res = await counterBillingApi.submitBill({
+        items: cartItems.map(ci => ({ menuItemId: ci.menuItemId, quantity: ci.quantity, modifierIds: ci.selectedModifiers.map(m => m.id) })),
+        amountTendered: 0, deferPayment: true, fulfillmentType,
+        customerName: customerName.trim() || undefined, customerPhone: customerPhone.trim() || undefined, idempotencyKey,
+      });
+      if (res.succeeded && res.data) {
+        setCompletedBill(res.data);
+        setIsBillReprint(false);
+        loadMenu();
+        setTimeout(() => { window.print(); setIsBillReprint(true); }, 150);
+      } else setBillError(res.message || 'Unable to create bill.');
+    } catch { setBillError('Unable to create bill. Retry with the same bill to avoid duplicates.'); }
+    finally { setIsSubmitting(false); }
+  };
+
   const openCashCollection = () => {
-    if (cartItems.length === 0) return;
-    setAmountTenderedStr(grandTotal.toString());
+    if (!completedBill || completedBill.paymentStatus === 'Paid') return;
+    setPaymentMode('Cash');
+    setAmountTenderedStr(completedBill.total.toFixed(2));
+    setSplitCash(''); setSplitCard(''); setSplitUpi('');
     setSubmitError(null);
     setIsCashModalOpen(true);
   };
 
-  // Cash Calculation
-  const tenderedNum = parseFloat(amountTenderedStr) || 0;
-  const changeDue = Math.max(0, Math.round((tenderedNum - grandTotal) * 100) / 100);
-  const isCashSufficient = tenderedNum >= grandTotal;
+  const amountDue = completedBill?.total ?? 0;
+  const toCents = (value: string) => /^\d+(\.\d{1,2})?$/.test(value) ? Math.round(Number(value) * 100) : value === '' ? 0 : NaN;
+  const cashPart = paymentMode === 'Cash' ? Math.round(amountDue * 100) : paymentMode === 'Mixed' ? toCents(splitCash) : 0;
+  const cardPart = paymentMode === 'Card' ? Math.round(amountDue * 100) : paymentMode === 'Mixed' ? toCents(splitCard) : 0;
+  const upiPart = paymentMode === 'UPI' ? Math.round(amountDue * 100) : paymentMode === 'Mixed' ? toCents(splitUpi) : 0;
+  const tenderedCents = cashPart > 0 ? toCents(amountTenderedStr) : 0;
+  const changeDue = Math.max(0, tenderedCents - cashPart) / 100;
+  const isCashSufficient = [cashPart, cardPart, upiPart, tenderedCents].every(Number.isFinite)
+    && cashPart + cardPart + upiPart === Math.round(amountDue * 100) && tenderedCents >= cashPart;
 
-  // Submit Cash Bill
   const handleSubmitBill = async () => {
-    if (!isCashSufficient || isSubmitting) return;
-
-    setIsSubmitting(true);
-    setSubmitError(null);
-
-    const payload = {
-      items: cartItems.map(ci => ({
-        menuItemId: ci.menuItemId,
-        quantity: ci.quantity,
-        modifierIds: ci.selectedModifiers.map(m => m.id),
-      })),
-      amountTendered: tenderedNum,
-      fulfillmentType,
-      customerName: customerName.trim() || undefined,
-      customerPhone: customerPhone.trim() || undefined,
-      idempotencyKey: idempotencyKey,
-    };
-
+    if (!completedBill || !isCashSufficient || isSubmitting) return;
+    setIsSubmitting(true); setSubmitError(null);
+    const payments: CounterPaymentDetail[] = [
+      { method: 'Cash', amount: cashPart / 100 },
+      { method: 'Card', amount: cardPart / 100 },
+      { method: 'UPI', amount: upiPart / 100 },
+    ];
     try {
-      const res = await counterBillingApi.submitBill(payload);
+      const res = await counterBillingApi.collectPayment(completedBill.orderId, payments.filter(p => p.amount > 0), tenderedCents / 100);
       if (res.succeeded && res.data) {
-        setCompletedBill(res.data);
-        setIsCashModalOpen(false);
-        // Refresh menu in background to sync current stock levels
-        loadMenu();
-      } else {
-        setSubmitError(res.message || 'Payment processing failed. Please check the amount.');
-      }
-    } catch {
-      setSubmitError('Unable to complete counter sale. Please retry.');
-    } finally {
-      setIsSubmitting(false);
-    }
+        setCompletedBill(res.data); setIsCashModalOpen(false);
+        setUnpaidBills(prev => prev.filter(b => b.orderId !== res.data!.orderId));
+      } else setSubmitError(res.message || 'Unable to record payment.');
+    } catch { setSubmitError('Unable to record payment. Retry the same payment details to check the result.'); }
+    finally { setIsSubmitting(false); }
   };
 
   // Reset for Next Customer / New Bill
-  const handleNewBill = () => {
+  const handleNewBill = useCallback(() => {
+    if (isSubmitting) return;
+    setBillError(null);
     setCartItems([]);
     setCustomerName('');
     setFulfillmentType(0);
@@ -323,11 +337,32 @@ export const CounterBillingPage: React.FC = () => {
     setTimeout(() => {
       searchInputRef.current?.focus();
     }, 100);
-  };
+  }, [isSubmitting]);
+
+  // Keyboard shortcuts: '/' focuses search, 'F2' starts new bill, 'Escape' closes modals
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isSubmitting) return;
+      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        handleNewBill();
+      } else if (e.key === 'Escape') {
+        if (itemForModifiers) setItemForModifiers(null);
+        else if (isCashModalOpen) setIsCashModalOpen(false);
+        else if (isLookupModalOpen) setIsLookupModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [itemForModifiers, isCashModalOpen, isLookupModalOpen, handleNewBill, isSubmitting]);
 
   // Receipt Printing
   const handlePrintReceipt = () => {
     window.print();
+    setIsBillReprint(true);
   };
 
   // Past Bill Lookup
@@ -341,6 +376,7 @@ export const CounterBillingPage: React.FC = () => {
       const res = await counterBillingApi.getBillByOrderNumber(lookupOrderNumber.trim().toUpperCase());
       if (res.succeeded && res.data) {
         setCompletedBill(res.data);
+        setIsBillReprint(true);
         setIsLookupModalOpen(false);
         setLookupOrderNumber('');
       } else {
@@ -390,6 +426,17 @@ export const CounterBillingPage: React.FC = () => {
           </div>
         </div>
 
+        {billError && <p role="alert" className="p-3 bg-rose-50 text-rose-700 text-sm">{billError}</p>}
+        <div className="px-4 py-2 bg-white border-b">
+          <button onClick={() => { setShowUnpaidBills(!showUnpaidBills); if (!showUnpaidBills) void loadUnpaidBills(); }} className="font-bold text-sm text-emerald-800">{showUnpaidBills ? 'Hide Unpaid Bills' : 'Open Unpaid Bills'}</button>
+          {showUnpaidBills && <div className="max-h-48 overflow-y-auto mt-2">
+            {unpaidLoading ? <p>Loading...</p> : unpaidBills.length === 0 ? <p className="text-sm">No unpaid bills.</p> : unpaidBills.map(bill => (
+              <button key={bill.orderId} disabled={isSubmitting} onClick={() => { setCompletedBill(bill); setIsBillReprint(true); setShowUnpaidBills(false); }} className="block w-full text-left border-t py-2 text-sm">
+                {bill.orderNumber} · {bill.customerName || 'Customer'} · ₹{bill.total.toFixed(2)} · {new Date(bill.createdAtUtc).toLocaleString()}
+              </button>
+            ))}
+          </div>}
+        </div>
         {/* Completed Bill Banner (if just billed) */}
         {completedBill && (
           <div className="bg-emerald-600 text-white px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
@@ -397,23 +444,26 @@ export const CounterBillingPage: React.FC = () => {
               <CheckCircle2 className="w-6 h-6 text-white shrink-0" />
               <div>
                 <p className="text-sm font-bold">
-                  Sale Completed: {completedBill.orderNumber}
+                  {completedBill.paymentStatus === 'Paid' ? 'Paid' : 'Unpaid Bill'}: {completedBill.orderNumber}
                 </p>
                 <p className="text-xs text-emerald-100">
                   Total: {completedBill.currency || '₹'}
-                  {(completedBill.total ?? 0).toFixed(2)} • Change Given:{' '}
+                  {(completedBill.total ?? 0).toFixed(2)} • {completedBill.paymentStatus === 'Paid' ? 'Change Given:' : 'Awaiting payment:'}{' '}
                   {completedBill.currency || '₹'}
-                  {(completedBill.changeGiven ?? 0).toFixed(2)}
+                  {(completedBill.paymentStatus === 'Paid' ? completedBill.changeGiven : completedBill.total).toFixed(2)}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {completedBill.paymentStatus !== 'Paid' && (
+                <button onClick={openCashCollection} disabled={isSubmitting} className="px-3 py-1.5 bg-white text-emerald-800 font-bold text-xs rounded-lg">Collect Payment / Mark Paid</button>
+              )}
               <button
                 onClick={handlePrintReceipt}
                 className="inline-flex items-center gap-1 px-3 py-1.5 bg-white text-emerald-800 hover:bg-emerald-50 font-bold text-xs rounded-lg shadow transition"
               >
                 <Printer className="w-3.5 h-3.5" />
-                Print Receipt
+                {completedBill.paymentStatus === 'Paid' ? 'Print Paid Receipt + Kitchen Slip' : 'Print Bill + Kitchen Slip'}
               </button>
               <button
                 onClick={handleNewBill}
@@ -425,6 +475,7 @@ export const CounterBillingPage: React.FC = () => {
           </div>
         )}
 
+        <fieldset disabled={!!completedBill || isSubmitting} className="contents">
         {/* Main POS Workspace: Left Catalog + Right Cart */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden bg-slate-100">
           {/* ── LEFT: Catalog & Items ──────────────────────────────────────── */}
@@ -717,21 +768,22 @@ export const CounterBillingPage: React.FC = () => {
 
               <button
                 type="button"
-                disabled={cartItems.length === 0}
-                onClick={openCashCollection}
+                disabled={cartItems.length === 0 || isSubmitting || !!completedBill}
+                onClick={handleCreateBill}
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:pointer-events-none text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Banknote className="w-5 h-5" />
-                Collect Cash (₹{grandTotal.toFixed(2)})
+                {isSubmitting ? 'Saving Bill...' : 'Save & Print Bill'} (₹{grandTotal.toFixed(2)})
               </button>
             </div>
           </div>
         </div>
+        </fieldset>
       </div>
 
       {/* ── MODIFIER SELECTION MODAL ────────────────────────────────────────── */}
       {itemForModifiers && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="print:hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div>
@@ -809,7 +861,7 @@ export const CounterBillingPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Banknote className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-base font-bold text-slate-900">Collect Cash</h3>
+                <h3 className="text-base font-bold text-slate-900">Collect Payment</h3>
               </div>
               <button
                 onClick={() => setIsCashModalOpen(false)}
@@ -832,72 +884,33 @@ export const CounterBillingPage: React.FC = () => {
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                   Amount Due
                 </p>
-                <p className="text-3xl font-black text-slate-900 mt-1">₹{grandTotal.toFixed(2)}</p>
+                <p className="text-3xl font-black text-slate-900 mt-1">₹{amountDue.toFixed(2)}</p>
               </div>
 
-              {/* Amount Tendered Input */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                  Cash Received From Customer (₹)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min={grandTotal}
-                  autoFocus
-                  value={amountTenderedStr}
-                  onChange={e => setAmountTenderedStr(e.target.value)}
-                  className="w-full text-2xl font-black text-slate-900 px-4 py-2.5 bg-white border-2 border-slate-300 rounded-xl focus:outline-none focus:border-emerald-500 text-center"
-                />
+              <div className="grid grid-cols-4 gap-2">
+                {(['Cash', 'Card', 'UPI', 'Mixed'] as const).map(mode => (
+                  <button key={mode} type="button" disabled={isSubmitting} onClick={() => setPaymentMode(mode)}
+                    className={`py-2 text-sm rounded-lg border font-bold ${paymentMode === mode ? 'bg-emerald-100 border-emerald-600' : 'border-slate-200'}`}>{mode}</button>
+                ))}
               </div>
-
-              {/* Quick Cash Chips */}
-              <div className="flex flex-wrap gap-1.5 justify-center">
-                <button
-                  type="button"
-                  onClick={() => setAmountTenderedStr(grandTotal.toString())}
-                  className="px-2.5 py-1 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg"
-                >
-                  Exact (₹{grandTotal.toFixed(2)})
-                </button>
-                {[
-                  Math.ceil(grandTotal / 50) * 50,
-                  Math.ceil(grandTotal / 100) * 100,
-                  500,
-                  1000,
-                  2000,
-                ]
-                  .filter((v, i, a) => v >= grandTotal && a.indexOf(v) === i)
-                  .slice(0, 4)
-                  .map(val => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setAmountTenderedStr(val.toString())}
-                      className="px-2.5 py-1 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg border border-emerald-200"
-                    >
-                      ₹{val}
-                    </button>
+              <p className="text-xs text-slate-500">Confirm card or UPI collection on your terminal or payment app before marking paid.</p>
+              {paymentMode === 'Mixed' && (
+                <div className="grid grid-cols-3 gap-2">
+                  {([{ name: 'Cash', value: splitCash, set: setSplitCash }, { name: 'Card', value: splitCard, set: setSplitCard }, { name: 'UPI', value: splitUpi, set: setSplitUpi }]).map(part => (
+                    <label key={part.name} className="text-xs font-bold">{part.name} (₹)
+                      <input type="number" min="0" step="0.01" disabled={isSubmitting} value={part.value} onChange={e => part.set(e.target.value)} className="w-full border rounded-lg p-2 mt-1" />
+                    </label>
                   ))}
-              </div>
-
-              {/* Change Calculation */}
-              <div
-                className={`p-3 rounded-xl border flex items-center justify-between ${
-                  isCashSufficient
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
-                }`}
-              >
-                <span className="text-xs font-bold">
-                  {isCashSufficient ? 'Change Due to Customer' : 'Shortage (Insufficient Cash)'}
-                </span>
-                <span className="text-lg font-black">
-                  {isCashSufficient
-                    ? `₹${changeDue.toFixed(2)}`
-                    : `₹${(grandTotal - tenderedNum).toFixed(2)}`}
-                </span>
-              </div>
+                </div>
+              )}
+              {cashPart > 0 && (
+                <label className="block text-sm font-bold">Cash received (₹)
+                  <input type="number" min={cashPart / 100} step="0.01" disabled={isSubmitting} value={amountTenderedStr} onChange={e => setAmountTenderedStr(e.target.value)} className="w-full border rounded-lg p-2 mt-1" />
+                </label>
+              )}
+              <p className={`text-sm font-bold ${isCashSufficient ? 'text-emerald-700' : 'text-rose-700'}`}>
+                {isCashSufficient ? `Change due: ₹${changeDue.toFixed(2)}` : 'Enter payment amounts equal to the bill total and enough cash received.'}
+              </p>
             </div>
 
             <div className="pt-3 border-t border-slate-100 flex gap-2">
@@ -918,12 +931,12 @@ export const CounterBillingPage: React.FC = () => {
                 {isSubmitting ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    Recording Sale...
+                    Recording Payment...
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    Confirm Cash Sale
+                    Mark as Paid
                   </>
                 )}
               </button>
@@ -992,7 +1005,7 @@ export const CounterBillingPage: React.FC = () => {
 
       {/* ── THERMAL RECEIPT PRINT TEMPLATE (80mm width standard) ──────────── */}
       {completedBill && (
-        <div className="hidden print:block text-black bg-white p-2 font-mono text-xs w-[80mm] mx-auto leading-tight">
+        <div className="connected-thermal-receipt hidden print:block text-black bg-white p-2 font-mono text-xs w-[80mm] mx-auto leading-tight">
           <div className="text-center pb-2 border-b border-black border-dashed">
             <h2 className="text-base font-bold uppercase tracking-wider">
               {completedBill.restaurantName}
@@ -1007,7 +1020,8 @@ export const CounterBillingPage: React.FC = () => {
                 Tel: {completedBill.restaurantPhone}
               </p>
             )}
-            <p className="text-sm font-bold mt-1">CASH RECEIPT</p>
+            <p className="text-sm font-bold mt-1">{completedBill.paymentStatus === 'Paid' ? 'PAYMENT RECEIPT — PAID' : 'BILL — UNPAID'}</p>
+            {isBillReprint && <p className="font-bold">DUPLICATE / REPRINT</p>}
           </div>
 
           <div className="py-2 border-b border-black border-dashed space-y-0.5 text-[11px]">
@@ -1018,7 +1032,7 @@ export const CounterBillingPage: React.FC = () => {
             <div className="flex justify-between">
               <span>Date:</span>
               <span>
-                {new Date(completedBill.paidAtUtc).toLocaleString()}
+                {new Date(completedBill.createdAtUtc || completedBill.paidAtUtc).toLocaleString()}
               </span>
             </div>
             <div className="flex justify-between">
@@ -1092,24 +1106,22 @@ export const CounterBillingPage: React.FC = () => {
               <span>TOTAL:</span>
               <span>₹{completedBill.total.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>Cash Tendered:</span>
-              <span>
-                ₹{completedBill.amountTendered.toFixed(2)}
-              </span>
-            </div>
-            <div className="flex justify-between font-bold text-xs">
-              <span>Change Due:</span>
-              <span>
-                ₹{completedBill.changeGiven.toFixed(2)}
-              </span>
-            </div>
+            {completedBill.paymentStatus === 'Paid' ? <>
+              <p className="font-bold">Payment: {completedBill.paymentMethod}</p>
+              {(completedBill.payments || []).map(part => <div key={part.method} className="flex justify-between"><span>{part.method}:</span><span>₹{part.amount.toFixed(2)}</span></div>)}
+              {(completedBill.payments || []).some(p => p.method === 'Cash') && <>
+                <div className="flex justify-between"><span>Cash received:</span><span>₹{(completedBill.payments.find(p => p.method === 'Cash')!.amount + completedBill.changeGiven).toFixed(2)}</span></div>
+                <div className="flex justify-between"><span>Change due:</span><span>₹{completedBill.changeGiven.toFixed(2)}</span></div>
+              </>}
+            </> : <p className="text-sm font-bold">UNPAID — Amount due: ₹{completedBill.total.toFixed(2)}</p>}
           </div>
 
           <div className="pt-3 text-center text-[10px]">
             <p>Thank you for visiting!</p>
             <p className="mt-0.5">Please visit us again.</p>
           </div>
+          <KitchenSlip bill={completedBill} reprint={isBillReprint} />
+
         </div>
       )}
     </AppShell>

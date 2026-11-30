@@ -45,7 +45,13 @@ export interface CounterBillItemRequest {
   modifierIds?: string[];
 }
 
+export interface CounterPaymentDetail {
+  method: 'Cash' | 'Card' | 'UPI';
+  amount: number;
+}
+
 export interface SubmitCounterBillRequest {
+  deferPayment?: boolean;
   fulfillmentType?: 0 | 1;
   items: CounterBillItemRequest[];
   amountTendered: number;
@@ -69,6 +75,9 @@ export interface CounterBillItemDetailResponse {
 }
 
 export interface CounterBillResponse {
+  paymentStatus: string;
+  createdAtUtc: string;
+  payments: CounterPaymentDetail[];
   orderId: string;
   orderNumber: string;
   fulfillmentType?: string;
@@ -94,6 +103,11 @@ export interface CounterBillResponse {
 }
 
 export const counterBillingApi = {
+  getUnpaidBills: (): Promise<ApiResponse<CounterBillResponse[]>> => apiClient<CounterBillResponse[]>('/counter/billing/bills/unpaid'),
+  collectPayment: (id: string, payments: CounterPaymentDetail[], cashTendered: number): Promise<ApiResponse<CounterBillResponse>> =>
+    apiClient<CounterBillResponse>(`/counter/billing/bills/${id}/payments`, {
+      method: 'POST', body: JSON.stringify({ payments, cashTendered }),
+    }),
   getMenu: (): Promise<ApiResponse<CounterMenuResponse>> => {
     return apiClient<CounterMenuResponse>('/counter/billing/menu');
   },

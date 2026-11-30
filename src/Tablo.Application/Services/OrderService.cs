@@ -613,18 +613,29 @@ namespace Tablo.Application.Services
             );
         }
 
-        public async Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default, System.DateOnly? date = null)
+        public async Task<PagedResponse<OrderResponse>> GetOrdersAsync(PagedRequest request, CancellationToken cancellationToken = default, System.DateOnly? date = null, System.DateTimeOffset? startUtc = null, System.DateTimeOffset? endUtc = null)
         {
             var tenantId = GetRequiredTenantId();
             var query = _context.Orders
                 .Include(o => o.Items)
-                .Where(o => o.RestaurantId == tenantId && o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed);
+                .Where(o => o.RestaurantId == tenantId && (o.Channel == OrderChannel.Counter || (o.Status != OrderStatus.PendingPayment && o.Status != OrderStatus.PaymentFailed)));
+
+            if (startUtc.HasValue != endUtc.HasValue || (startUtc.HasValue && startUtc >= endUtc))
+                throw new DomainException("Select a valid start and end date.");
+            if (date.HasValue && startUtc.HasValue)
+                throw new DomainException("Use either a single date or a date range.");
+            if (startUtc.HasValue && endUtc.HasValue)
+            {
+                var rangeStart = startUtc.Value.UtcDateTime;
+                var rangeEnd = endUtc.Value.UtcDateTime;
+                query = query.Where(o => o.CreatedUtc >= rangeStart && o.CreatedUtc < rangeEnd);
+            }
 
             if (date is { } day)
             {
-                var startUtc = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-                var endUtc = startUtc.AddDays(1);
-                query = query.Where(o => o.CreatedUtc >= startUtc && o.CreatedUtc < endUtc);
+                var dayStart = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                var dayEnd = dayStart.AddDays(1);
+                query = query.Where(o => o.CreatedUtc >= dayStart && o.CreatedUtc < dayEnd);
             }
 
             var totalCount = await query.CountAsync(cancellationToken);
@@ -776,8 +787,38 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Order not found.");
             }
 
+            var db = _context as DbContext;
+            using var txn = db != null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (db != null && db.Database.IsRelational())
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE orders SET \"LastModifiedUtc\" = \"LastModifiedUtc\" WHERE \"Id\" = {id} AND \"RestaurantId\" = {tenantId}", cancellationToken);
+                await db.Entry(order).ReloadAsync(cancellationToken);
+            }
             order.Cancel();
+            var restoredItems = new List<MenuItem>();
+            if (order.Channel == OrderChannel.Counter)
+            {
+                var itemIds = order.Items.Select(i => i.MenuItemId).Distinct().OrderBy(i => i).ToList();
+                foreach (var itemId in itemIds)
+                {
+                    if (db != null && db.Database.IsRelational())
+                        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {itemId} AND \"RestaurantId\" = {tenantId}", cancellationToken);
+                    var item = await _context.MenuItems.FirstOrDefaultAsync(m => m.Id == itemId && m.RestaurantId == tenantId, cancellationToken);
+                    if (item == null) continue;
+                    if (db != null && db.Database.IsRelational()) await db.Entry(item).ReloadAsync(cancellationToken);
+                    if (!item.StockTrackingEnabled) continue;
+                    item.StockQuantity = (item.StockQuantity ?? 0) + order.Items.Where(i => i.MenuItemId == itemId).Sum(i => i.Quantity);
+                    restoredItems.Add(item);
+                }
+            }
             await _context.SaveChangesAsync(cancellationToken);
+            if (txn != null) await txn.CommitAsync(cancellationToken);
+            foreach (var item in restoredItems)
+            {
+                var reservations = await _context.StockReservations.Where(r => r.MenuItemId == item.Id && r.ExpiresAtUtc > DateTime.UtcNow)
+                    .Select(r => new Tablo.Application.Common.Models.PendingReservation(r.Quantity, r.ExpiresAtUtc)).ToListAsync(cancellationToken);
+                await _inventoryNotifier.NotifyAvailabilityChangedAsync(tenantId, item.Id, Math.Max(0, (item.StockQuantity ?? 0) - reservations.Sum(r => r.Quantity)), reservations);
+            }
 
             return MapToResponse(order);
         }

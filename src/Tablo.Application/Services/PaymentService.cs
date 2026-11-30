@@ -53,6 +53,8 @@ namespace Tablo.Application.Services
                 throw new KeyNotFoundException("Order not found.");
             }
 
+            if (order.Channel == OrderChannel.Counter) throw new DomainException("Counter bills must be paid through counter billing.");
+
             if (_entitlementService != null)
             {
                 var hasOrdering = await _entitlementService.HasModuleAsync(order.RestaurantId, Tablo.Domain.Common.AppModules.OnlineOrdering, cancellationToken);
