@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Tablo.Api.Common;
 using Tablo.Application.Common.Models;
 using Tablo.Application.Support;
