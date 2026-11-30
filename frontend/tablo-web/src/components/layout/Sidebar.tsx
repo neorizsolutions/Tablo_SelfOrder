@@ -108,7 +108,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     path: '/support',
     icon: <LifeBuoy className="w-4 h-4" />,
     isImplemented: true,
-    roles: ['RestaurantOwner', 'Manager', 'Admin'],
+    roles: ['RestaurantOwner', 'Manager', 'Admin', 'Staff', 'Cashier', 'Waiter', 'Kitchen', 'SupportAgent'],
   },
   {
     label: 'Settings',

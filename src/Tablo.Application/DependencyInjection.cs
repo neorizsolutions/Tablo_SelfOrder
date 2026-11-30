@@ -15,6 +15,7 @@ namespace Tablo.Application
         {
             services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
 
+            services.AddScoped<Tablo.Application.Support.ISupportService, Tablo.Application.Support.SupportService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IRestaurantService, RestaurantService>();
             services.AddScoped<ITableService, TableService>();
