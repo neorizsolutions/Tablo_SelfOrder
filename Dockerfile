@@ -31,6 +31,9 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 
 COPY --from=build /app/publish .
 
+# Create logs directory and ensure unprivileged user has write access
+RUN mkdir -p /app/logs && chown -R $APP_UID:$APP_UID /app
+
 # Do not run as root
 USER $APP_UID
 

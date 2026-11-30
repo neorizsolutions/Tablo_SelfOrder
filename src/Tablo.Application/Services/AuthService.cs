@@ -337,7 +337,7 @@ namespace Tablo.Application.Services
                 RestaurantName: employee.Restaurant?.Name,
                 Role: employee.Role.Name,
                 Permissions: permissions,
-                EnabledModules: enabledModules
+                EnabledModules: employee.Role.Name == "SupportAgent" ? new[] { "Support" } : enabledModules
             );
         }
     }

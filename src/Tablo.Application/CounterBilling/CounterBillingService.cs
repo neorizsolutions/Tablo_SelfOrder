@@ -301,12 +301,12 @@ namespace Tablo.Application.CounterBilling
 
             decimal total = Math.Round(subtotal + tax + serviceCharge, 2, MidpointRounding.AwayFromZero);
 
-            if (request.AmountTendered < total)
+            if (!request.DeferPayment && request.AmountTendered < total)
             {
                 throw new DomainException($"Insufficient cash tendered. Total is {currency} {total:F2}, but received {currency} {request.AmountTendered:F2}.");
             }
 
-            decimal changeGiven = Math.Round(request.AmountTendered - total, 2, MidpointRounding.AwayFromZero);
+            decimal changeGiven = request.DeferPayment ? 0 : Math.Round(request.AmountTendered - total, 2, MidpointRounding.AwayFromZero);
 
             // 7. Atomic Transaction: Concurrency Lock, Stock Validation & Order Creation
             var paidAtUtc = DateTime.UtcNow;
@@ -318,10 +318,25 @@ namespace Tablo.Application.CounterBilling
             using var txn = efContext != null ? await efContext.Database.BeginTransactionAsync(cancellationToken) : null;
             try
             {
+                // Serialize counter bill creation per restaurant, including simultaneous retries.
+                if (efContext != null && efContext.Database.IsRelational())
+                {
+                    await efContext.Database.ExecuteSqlInterpolatedAsync($"UPDATE restaurants SET \"Name\" = \"Name\" WHERE \"Id\" = {tenantId}", cancellationToken);
+                    var retryOrder = await _context.Orders.AsNoTracking()
+                        .Include(o => o.Items).Include(o => o.Payments).Include(o => o.Restaurant).Include(o => o.Cashier)
+                        .FirstOrDefaultAsync(o => o.RestaurantId == tenantId && o.IdempotencyToken == request.IdempotencyKey, cancellationToken);
+                    if (retryOrder != null)
+                    {
+                        if (retryOrder.IdempotencyPayloadHash != payloadHash)
+                            throw new DomainException("Idempotency key has already been used for an order with different details.");
+                        await txn!.CommitAsync(cancellationToken);
+                        return MapToBillResponse(retryOrder);
+                    }
+                }
                 // Lock stock-tracked items to prevent concurrent overselling
                 if (efContext != null && efContext.Database.IsRelational())
                 {
-                    foreach (var stockItemId in distinctStockTrackedIds)
+                    foreach (var stockItemId in distinctStockTrackedIds.OrderBy(id => id))
                     {
                         await efContext.Database.ExecuteSqlRawAsync(
                             "UPDATE menu_items SET \"StockQuantity\" = \"StockQuantity\" WHERE \"Id\" = {0}",
@@ -374,8 +389,8 @@ namespace Tablo.Application.CounterBilling
                 {
                     OrderNumber = orderNumber,
                     PublicOrderToken = publicToken,
-                    Status = OrderStatus.Paid,
-                    PaymentStatus = PaymentStatus.Paid,
+                    Status = request.DeferPayment ? OrderStatus.PendingPayment : OrderStatus.Paid,
+                    PaymentStatus = request.DeferPayment ? PaymentStatus.Pending : PaymentStatus.Paid,
                     Channel = OrderChannel.Counter,
                     FulfillmentType = request.FulfillmentType ?? FulfillmentType.Pickup,
                     Subtotal = subtotal,
@@ -411,7 +426,7 @@ namespace Tablo.Application.CounterBilling
                     PaidAtUtc = paidAtUtc
                 };
 
-                await _context.Payments.AddAsync(payment, cancellationToken);
+                if (!request.DeferPayment) await _context.Payments.AddAsync(payment, cancellationToken);
 
                 await _context.SaveChangesAsync(cancellationToken);
                 if (txn != null)
@@ -430,6 +445,9 @@ namespace Tablo.Application.CounterBilling
 
                 return new CounterBillResponse
                 {
+                    PaymentStatus = order.PaymentStatus.ToString(),
+                    CreatedAtUtc = order.CreatedUtc,
+                    Payments = request.DeferPayment ? new() : new() { new CounterPaymentDetail { Method = "Cash", Amount = total } },
                     OrderId = order.Id,
                     FulfillmentType = order.FulfillmentType.ToString(),
                     OrderNumber = order.OrderNumber,
@@ -444,9 +462,9 @@ namespace Tablo.Application.CounterBilling
                     Tax = tax,
                     ServiceCharge = serviceCharge,
                     Total = total,
-                    AmountTendered = request.AmountTendered,
+                    AmountTendered = request.DeferPayment ? 0 : request.AmountTendered,
                     ChangeGiven = changeGiven,
-                    PaymentMethod = "Cash",
+                    PaymentMethod = request.DeferPayment ? "Unpaid" : "Cash",
                     CashierName = cashierName,
                     PaidAtUtc = paidAtUtc,
                     CustomerName = order.CustomerName,
@@ -462,6 +480,66 @@ namespace Tablo.Application.CounterBilling
                 }
                 throw;
             }
+        }
+
+        public async Task<List<CounterBillResponse>> GetUnpaidBillsAsync(CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            var orders = await _context.Orders.AsNoTracking()
+                .Include(o => o.Items).Include(o => o.Payments).Include(o => o.Restaurant).Include(o => o.Cashier)
+                .Where(o => o.RestaurantId == tenantId && o.Channel == OrderChannel.Counter && o.Status == OrderStatus.PendingPayment)
+                .OrderByDescending(o => o.CreatedUtc).ToListAsync(cancellationToken);
+            return orders.Select(MapToBillResponse).ToList();
+        }
+
+        public async Task<CounterBillResponse> CollectPaymentAsync(Guid orderId, CollectCounterPaymentRequest request, CancellationToken cancellationToken = default)
+        {
+            var tenantId = GetRequiredTenantId();
+            if (request?.Payments == null || request.Payments.Count == 0 || request.Payments.Count > 3)
+                throw new DomainException("Enter cash, card or UPI payment amounts.");
+            if (request.Payments.Any(p => p.Method is not ("Cash" or "Card" or "UPI") || p.Amount <= 0 || decimal.Round(p.Amount, 2) != p.Amount)
+                || request.Payments.Select(p => p.Method).Distinct().Count() != request.Payments.Count)
+                throw new DomainException("Payment methods must be unique Cash, Card or UPI with positive amounts of at most two decimal places.");
+            var cash = request.Payments.Where(p => p.Method == "Cash").Sum(p => p.Amount);
+            if (request.CashTendered < cash || request.CashTendered < 0 || decimal.Round(request.CashTendered, 2) != request.CashTendered || (cash == 0 && request.CashTendered != 0))
+                throw new DomainException("Cash received must cover the cash payment. Only cash can have change.");
+
+            var db = _context as DbContext;
+            using var txn = db != null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (db != null && db.Database.IsRelational())
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE orders SET \"LastModifiedUtc\" = \"LastModifiedUtc\" WHERE \"Id\" = {orderId} AND \"RestaurantId\" = {tenantId}", cancellationToken);
+            var order = await _context.Orders.Include(o => o.Items).Include(o => o.Payments).Include(o => o.Restaurant).Include(o => o.Cashier)
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.RestaurantId == tenantId, cancellationToken)
+                ?? throw new KeyNotFoundException("Bill not found.");
+            if (db != null && db.Database.IsRelational()) await db.Entry(order).ReloadAsync(cancellationToken);
+            if (order.Channel != OrderChannel.Counter) throw new DomainException("Only counter bills can be paid here.");
+            if (order.PaymentStatus == PaymentStatus.Paid)
+            {
+                var paid = order.Payments.Where(p => p.Status == PaymentStatus.Paid).ToList();
+                if (paid.Count != request.Payments.Count || request.Payments.Any(p => !paid.Any(x => x.Gateway == p.Method && x.Amount == p.Amount))
+                    || paid.Where(p => p.Gateway == "Cash").Sum(p => p.AmountTendered ?? p.Amount) != request.CashTendered)
+                    throw new DomainException("This bill is already paid with different payment details.");
+                return MapToBillResponse(order);
+            }
+            if (order.Status != OrderStatus.PendingPayment) throw new DomainException("Only unpaid bills can be marked paid.");
+            if (request.Payments.Sum(p => p.Amount) != order.Total) throw new DomainException("Payment amounts must exactly match the bill total.");
+            var currency = await _context.RestaurantSettings.Where(s => s.RestaurantId == tenantId).Select(s => s.Currency).FirstOrDefaultAsync(cancellationToken) ?? "INR";
+            foreach (var part in request.Payments)
+            {
+                var payment = new Payment
+                {
+                    OrderId = order.Id, RestaurantId = tenantId, TransactionId = $"COUNTER-{order.Id:N}-{part.Method}",
+                    Gateway = part.Method, Amount = part.Amount, Currency = currency, Status = PaymentStatus.Paid,
+                    AmountTendered = part.Method == "Cash" ? request.CashTendered : part.Amount,
+                    ChangeGiven = part.Method == "Cash" ? request.CashTendered - cash : 0,
+                    CashierId = _currentUser.Id, PaidAtUtc = DateTime.UtcNow
+                };
+                await _context.Payments.AddAsync(payment, cancellationToken);
+            }
+            order.MarkPaid();
+            await _context.SaveChangesAsync(cancellationToken);
+            if (txn != null) await txn.CommitAsync(cancellationToken);
+            return MapToBillResponse(order);
         }
 
         public async Task<CounterBillResponse> GetBillByIdAsync(Guid orderId, CancellationToken cancellationToken = default)
@@ -515,6 +593,7 @@ namespace Tablo.Application.CounterBilling
                 }
                 sb.Append("];");
             }
+            sb.Append($"|Deferred:{request.DeferPayment}|Fulfillment:{request.FulfillmentType}");
             sb.Append($"|Tendered:{request.AmountTendered:F2}");
             sb.Append($"|Cust:{request.CustomerName?.Trim()}|Phone:{request.CustomerPhone?.Trim()}");
 
@@ -560,6 +639,9 @@ namespace Tablo.Application.CounterBilling
 
             return new CounterBillResponse
             {
+                PaymentStatus = order.PaymentStatus.ToString(),
+                CreatedAtUtc = order.CreatedUtc,
+                Payments = order.Payments.Where(p => p.Status == PaymentStatus.Paid).Select(p => new CounterPaymentDetail { Method = p.Gateway, Amount = p.Amount }).ToList(),
                 OrderId = order.Id,
                 FulfillmentType = order.FulfillmentType.ToString(),
                 OrderNumber = order.OrderNumber,
@@ -574,9 +656,9 @@ namespace Tablo.Application.CounterBilling
                 Tax = order.Tax,
                 ServiceCharge = order.ServiceCharge,
                 Total = order.Total,
-                AmountTendered = payment?.AmountTendered ?? order.Total,
-                ChangeGiven = payment?.ChangeGiven ?? 0.00m,
-                PaymentMethod = payment?.Gateway ?? "Cash",
+                AmountTendered = order.Payments.Where(p => p.Status == PaymentStatus.Paid).Sum(p => p.AmountTendered ?? p.Amount),
+                ChangeGiven = order.Payments.Where(p => p.Status == PaymentStatus.Paid).Sum(p => p.ChangeGiven ?? 0),
+                PaymentMethod = order.PaymentStatus != PaymentStatus.Paid ? "Unpaid" : order.Payments.Count(p => p.Status == PaymentStatus.Paid) > 1 ? "Mixed" : payment?.Gateway ?? "Cash",
                 CashierName = order.Cashier?.Username ?? "Staff",
                 PaidAtUtc = payment?.PaidAtUtc ?? order.CreatedUtc,
                 CustomerName = order.CustomerName,

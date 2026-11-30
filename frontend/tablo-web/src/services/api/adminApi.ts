@@ -209,8 +209,8 @@ export const adminApi = {
   },
 
   // ── Orders ───────────────────────────────────────────────────────────────
-  async getOrders(page: number = 1, pageSize: number = 20, date?: string): Promise<ApiResponse<PagedResponse<OrderResponse>>> {
-    return apiClient<PagedResponse<OrderResponse>>(`/orders?page=${page}&pageSize=${pageSize}${date ? "&date=" + encodeURIComponent(date) : ""}`);
+  async getOrders(page: number = 1, pageSize: number = 20, date?: string, startUtc?: string, endUtc?: string): Promise<ApiResponse<PagedResponse<OrderResponse>>> {
+    return apiClient<PagedResponse<OrderResponse>>(`/orders?page=${page}&pageSize=${pageSize}${date ? "&date=" + encodeURIComponent(date) : ""}${startUtc ? "&startUtc=" + encodeURIComponent(startUtc) : ""}${endUtc ? "&endUtc=" + encodeURIComponent(endUtc) : ""}`);
   },
 
   async getOrderById(id: string): Promise<ApiResponse<OrderResponse>> {

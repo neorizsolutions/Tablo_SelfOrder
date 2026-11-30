@@ -5,6 +5,9 @@ namespace Tablo.Application.CounterBilling
 {
     public class CounterBillResponse
     {
+        public string PaymentStatus { get; set; } = "Pending";
+        public DateTime CreatedAtUtc { get; set; }
+        public List<CounterPaymentDetail> Payments { get; set; } = new();
         public string? FulfillmentType { get; set; }
         public Guid OrderId { get; set; }
         public string OrderNumber { get; set; } = string.Empty;

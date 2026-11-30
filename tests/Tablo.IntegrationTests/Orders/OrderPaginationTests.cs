@@ -104,6 +104,43 @@ namespace Tablo.IntegrationTests.Orders
         }
 
         [Fact]
+        public async Task GetOrdersAsync_LocalDateRange_IncludesBothDaysBeforePagination_AndExcludesOtherTenants()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var tenantId = Guid.NewGuid();
+            await SeedDataAsync(db, tenantId, Guid.NewGuid());
+            var start = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.FromHours(5.5));
+            var end = start.AddDays(1);
+            foreach (var point in new[] { start.UtcDateTime.AddTicks(-10), start.UtcDateTime, end.UtcDateTime.AddTicks(-10), end.UtcDateTime })
+                db.Orders.Add(new Order { RestaurantId = tenantId, OrderNumber = Guid.NewGuid().ToString(), PublicOrderToken = Guid.NewGuid().ToString(), Status = OrderStatus.Paid, PaymentStatus = PaymentStatus.Paid, CreatedUtc = point, Total = 100 });
+            await db.SaveChangesAsync();
+            var service = GetServiceForTenant(scope.ServiceProvider, tenantId);
+            var first = await service.GetOrdersAsync(new PagedRequest { Page = 1, PageSize = 20 }, startUtc: start, endUtc: end);
+            first.TotalCount.Should().Be(27);
+            first.TotalPages.Should().Be(2);
+            first.Items.Should().HaveCount(20);
+            var second = await service.GetOrdersAsync(new PagedRequest { Page = 2, PageSize = 20 }, startUtc: start, endUtc: end);
+            second.Items.Should().HaveCount(7);
+            first.Items.Concat(second.Items).Should().OnlyContain(o => o.CreatedAtUtc >= start.UtcDateTime && o.CreatedAtUtc < end.UtcDateTime);
+            first.Items.Select(o => o.Id).Intersect(second.Items.Select(o => o.Id)).Should().BeEmpty();
+            var legacy = await service.GetOrdersAsync(new PagedRequest { PageSize = 100 }, date: new DateOnly(2025, 1, 1));
+            legacy.TotalCount.Should().Be(27);
+        }
+
+        [Fact]
+        public async Task GetOrdersAsync_InvalidOrIncompleteRange_IsRejected()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var service = GetServiceForTenant(scope.ServiceProvider, Guid.NewGuid());
+            var start = DateTimeOffset.UtcNow;
+            var reversed = () => service.GetOrdersAsync(new PagedRequest(), startUtc: start, endUtc: start.AddDays(-1));
+            await reversed.Should().ThrowAsync<Tablo.Domain.Exceptions.DomainException>();
+            var incomplete = () => service.GetOrdersAsync(new PagedRequest(), startUtc: start);
+            await incomplete.Should().ThrowAsync<Tablo.Domain.Exceptions.DomainException>();
+        }
+
+        [Fact]
         public async Task GetOrdersAsync_ReturnsFirstPage_WithDefaultPageSize()
         {
             // Arrange

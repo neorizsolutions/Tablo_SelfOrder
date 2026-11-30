@@ -7,6 +7,7 @@ namespace Tablo.Application.Common.Interfaces
 {
     public interface IApplicationDbContext
     {
+        DbSet<SupportMessage> SupportMessages { get; }
         DbSet<Restaurant> Restaurants { get; }
         DbSet<Employee> Employees { get; }
         DbSet<Role> Roles { get; }
