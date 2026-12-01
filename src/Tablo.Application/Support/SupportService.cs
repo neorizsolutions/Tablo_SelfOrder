@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Tablo.Application.Common.Interfaces;
 using Tablo.Application.Common.Models;
 using Tablo.Domain.Entities;
@@ -11,7 +12,7 @@ using Tablo.Domain.Exceptions;
 
 namespace Tablo.Application.Support;
 
-public class SupportService(IApplicationDbContext context, ICurrentUser currentUser) : ISupportService
+public class SupportService(IApplicationDbContext context, ICurrentUser currentUser, IOptions<SupportEmailSettings>? emailSettings = null) : ISupportService
 {
     private async Task<Employee> GetActorAsync(CancellationToken ct)
     {
@@ -81,6 +82,25 @@ public class SupportService(IApplicationDbContext context, ICurrentUser currentU
             .Select(m => new SupportMessageResponse(m.Id, m.RestaurantId, m.SenderId, m.SenderName, m.FromSupport, m.Body, m.CreatedUtc))
             .ToListAsync(cancellationToken);
         messages.Reverse();
+
+        if (IsSupport(actor))
+        {
+            var unread = await context.SupportMessages.IgnoreQueryFilters()
+                .Where(m => m.RestaurantId == id && !m.FromSupport && m.ReadAtUtc == null)
+                .ToListAsync(cancellationToken);
+            if (unread.Count > 0)
+            {
+                var now = DateTime.UtcNow;
+                foreach (var m in unread)
+                {
+                    m.ReadAtUtc = now;
+                    m.EmailNotificationPending = false;
+                    m.EmailNotificationStatus = "OpenedBeforeEscalation";
+                }
+                await context.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         return new(messages, total, request.Page, request.PageSize);
     }
 
@@ -96,7 +116,10 @@ public class SupportService(IApplicationDbContext context, ICurrentUser currentU
         var message = new SupportMessage
         {
             RestaurantId = id, SenderId = actor.Id, SenderName = actor.Username, FromSupport = IsSupport(actor),
-            Body = body, ClientMessageId = request.ClientMessageId
+            Body = body, ClientMessageId = request.ClientMessageId,
+            EmailNotificationPending = !IsSupport(actor) && emailSettings?.Value.Enabled == true,
+            EmailRestaurantName = actor.Restaurant?.Name ?? "Restaurant",
+            EmailNotificationNextAttemptUtc = DateTime.UtcNow.AddMinutes(emailSettings?.Value.EscalationMinutes ?? 5)
         };
         await context.SupportMessages.AddAsync(message, cancellationToken);
         try { await context.SaveChangesAsync(cancellationToken); }
