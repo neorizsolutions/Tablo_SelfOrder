@@ -48,7 +48,7 @@ export const CounterBillingPage: React.FC = () => {
 
   // Cart State
   const [cartItems, setCartItems] = useState<CartLineItem[]>([]);
-  const [fulfillmentType, setFulfillmentType] = useState<0 | 1>(0);
+  const [fulfillmentType, setFulfillmentType] = useState<0 | 1>(1);
   const [customerName, setCustomerName] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
 
@@ -299,7 +299,7 @@ export const CounterBillingPage: React.FC = () => {
         setCartItems([]);
         setCustomerName('');
         setCustomerPhone('');
-        setFulfillmentType(0);
+        setFulfillmentType(1);
         setIdempotencyKey(generateIdempotencyKey());
 
         loadMenu();
@@ -427,7 +427,7 @@ export const CounterBillingPage: React.FC = () => {
         setCartItems([]);
         setCustomerName('');
         setCustomerPhone('');
-        setFulfillmentType(0);
+        setFulfillmentType(1);
         setIdempotencyKey(generateIdempotencyKey());
 
         setUnpaidBills(prev => prev.filter(b => b.orderId !== paidBill.orderId));
@@ -453,7 +453,7 @@ export const CounterBillingPage: React.FC = () => {
     setBillError(null);
     setCartItems([]);
     setCustomerName('');
-    setFulfillmentType(0);
+    setFulfillmentType(1);
     setCustomerPhone('');
     setCompletedBill(null);
     setSubmitError(null);
@@ -786,7 +786,7 @@ export const CounterBillingPage: React.FC = () => {
                 <label className="block text-sm font-semibold">
                   Order type
                   <select className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2 text-gray-900"
-                    value={fulfillmentType ?? 0}
+                    value={fulfillmentType ?? 1}
                     onChange={event => setFulfillmentType(event.target.value === "1" ? 1 : 0)}>
                     <option value={1}>Dine in</option>
                     <option value={0}>Takeaway</option>
