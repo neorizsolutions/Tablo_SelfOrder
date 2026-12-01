@@ -21,7 +21,7 @@ export default function MenuPage() {
 
   const { items, addItem, removeItem, subtotal, totalItems, idempotencyToken } = useCart(qrToken);
 
-  const [fulfillmentType, setFulfillmentType] = useState<0 | 1>();
+  const [fulfillmentType, setFulfillmentType] = useState<0 | 1>(1);
   const [customerName, setCustomerName] = useState(() => localStorage.getItem('tablo_customer_name') || '');
   const [customerPhone, setCustomerPhone] = useState(() => localStorage.getItem('tablo_customer_phone') || '');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
@@ -236,7 +236,7 @@ export default function MenuPage() {
         customerName.trim(),
         customerPhone.trim(),
         idempotencyToken,
-        fulfillmentType ?? (menu?.tableNumber ? 1 : 0)
+        fulfillmentType
       );
 
       if (!res.succeeded || !res.data) {
@@ -528,7 +528,7 @@ export default function MenuPage() {
                 <label className="block text-sm font-semibold">
                   Order type
                   <select className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2 text-gray-900"
-                    value={fulfillmentType ?? (menu.tableNumber ? 1 : 0)}
+                    value={fulfillmentType}
                     onChange={event => setFulfillmentType(event.target.value === "1" ? 1 : 0)}>
                     <option value={1}>Dine in</option>
                     <option value={0}>Takeaway</option>
