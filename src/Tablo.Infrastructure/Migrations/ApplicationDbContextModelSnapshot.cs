@@ -1087,6 +1087,33 @@ namespace Tablo.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("EmailNotificationAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("EmailNotificationFirstAttemptUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EmailNotificationNextAttemptUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("EmailNotificationPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("EmailNotificationSentUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EmailNotificationStatus")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("EmailRestaurantName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("FromSupport")
                         .HasColumnType("boolean");
 
@@ -1105,6 +1132,8 @@ namespace Tablo.Infrastructure.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EmailNotificationPending", "EmailNotificationNextAttemptUtc");
 
                     b.HasIndex("SenderId", "ClientMessageId")
                         .IsUnique();

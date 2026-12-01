@@ -68,6 +68,45 @@ public class SupportMessagingTests(TabloWebApplicationFactory factory) : IClassF
         return (await LoginAsync(email, "RestaurantTest123!"), restaurant.Id);
     }
 
+    private sealed class CountingEmailSender : ISupportEmailSender
+    {
+        public int Sends;
+        public Task<SupportEmailResult> SendAsync(SupportEmailNotification notification, System.Threading.CancellationToken cancellationToken = default)
+        {
+            System.Threading.Interlocked.Increment(ref Sends);
+            return Task.FromResult(new SupportEmailResult(true, false, "Accepted"));
+        }
+    }
+
+    [Fact]
+    public async Task Support_EmailQueue_ConcurrentWorkersSendOnlyOnce()
+    {
+        var admin = await LoginAsync("admin@tablo.com", "Admin123!");
+        var (_, restaurantId) = await RestaurantAsync(admin);
+        Guid messageId;
+        using (var setup = factory.Services.CreateScope())
+        {
+            var db = setup.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var actor = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.RestaurantId == restaurantId);
+            var message = new SupportMessage { RestaurantId = restaurantId, SenderId = actor.Id, SenderName = actor.Username,
+                Body = "Need help", ClientMessageId = Guid.NewGuid(), EmailNotificationPending = true, EmailRestaurantName = "Cafe" };
+            db.SupportMessages.Add(message); await db.SaveChangesAsync(); messageId = message.Id;
+        }
+        using var first = factory.Services.CreateScope();
+        using var second = factory.Services.CreateScope();
+        var sender = new CountingEmailSender();
+        var settings = Microsoft.Extensions.Options.Options.Create(new SupportEmailSettings { Enabled = true });
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<Tablo.Infrastructure.Services.SupportEmailDispatcher>.Instance;
+        var one = new Tablo.Infrastructure.Services.SupportEmailDispatcher(first.ServiceProvider.GetRequiredService<IApplicationDbContext>(), sender, settings, logger);
+        var two = new Tablo.Infrastructure.Services.SupportEmailDispatcher(second.ServiceProvider.GetRequiredService<IApplicationDbContext>(), sender, settings, logger);
+        await Task.WhenAll(one.DispatchAsync(), two.DispatchAsync());
+        sender.Sends.Should().Be(1);
+        using var verify = factory.Services.CreateScope();
+        var saved = await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>().SupportMessages.IgnoreQueryFilters().SingleAsync(m => m.Id == messageId);
+        saved.EmailNotificationPending.Should().BeFalse();
+        saved.EmailNotificationSentUtc.Should().NotBeNull();
+    }
+
     [Fact]
     public async Task Support_AnonymousRequiresLogin_AndAgentCannotAccessOtherModules()
     {
