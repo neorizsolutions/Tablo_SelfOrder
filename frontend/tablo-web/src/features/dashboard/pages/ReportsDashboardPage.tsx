@@ -27,7 +27,7 @@ export const ReportsDashboardPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const todayOnly = searchParams.get("range") === "today";
   const showItems = todayOnly && searchParams.get("view") === "items";
-  const [rangeType, setRangeType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>(todayOnly ? 'today' : 'week');
+  const [rangeType, setRangeType] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('today');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [error, setError] = useState<string | null>(null);
