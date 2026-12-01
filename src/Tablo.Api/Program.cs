@@ -321,13 +321,13 @@ namespace Tablo.Api
                         {
                             try
                             {
-                                await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.LoadAsync(dbContext.Permissions);
+                                Log.Information("Executing Database.MigrateAsync() on production startup...");
                                 await dbContext.Database.MigrateAsync();
                                 Log.Information("Database migrations applied successfully in production.");
                             }
                             catch (Exception ex)
                             {
-                                Log.Error(ex, "An error occurred during database migration on production startup.");
+                                Log.Error(ex, "MIGRATION_FAILED on production startup: {Message}", ex.Message);
                             }
                         }
                     }

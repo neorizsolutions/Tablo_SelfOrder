@@ -63,6 +63,18 @@ namespace Tablo.Infrastructure
             services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
             services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
+            services.Configure<Tablo.Application.Support.SupportEmailSettings>(settings =>
+            {
+                settings.Enabled = bool.TryParse(configuration["SUPPORT_EMAIL_ENABLED"], out var enabled) && enabled;
+                settings.ApiKey = configuration["RESEND_API_KEY"] ?? "";
+                settings.FromEmail = configuration["FROM_EMAIL"] ?? settings.FromEmail;
+                settings.ToEmail = configuration["TO_EMAIL"] ?? settings.ToEmail;
+                settings.InboxUrl = configuration["SUPPORT_INBOX_URL"] ?? settings.InboxUrl;
+            });
+            services.AddHttpClient<Tablo.Application.Support.ISupportEmailSender, ResendSupportEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(15));
+            services.AddScoped<SupportEmailDispatcher>();
+            services.AddHostedService<SupportEmailWorker>();
+
             // Register Background Services
             services.AddHostedService<ReservationCleanupService>();
 
