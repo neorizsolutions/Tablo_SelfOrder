@@ -1,13 +1,24 @@
 import { useSearchParams } from "react-router-dom";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppShell } from '../../../components/layout/AppShell';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
+import { Badge } from '../../../components/ui/Badge';
 import { adminApi } from '../../../services/api/adminApi';
-import type { ReportsSummary } from '../../../services/api/adminApi';
+import type { ReportsSummary, OrderResponse } from '../../../services/api/adminApi';
+import { counterBillingApi, type CounterBillResponse } from '../../../services/api/counterBillingApi';
+import { ThermalReceipt } from '../../counter-billing/ThermalReceipt';
 import {
   BarChart3, IndianRupee, ShoppingBag, Clock, CheckCircle, RefreshCw,
-  XCircle, TrendingUp, AlertTriangle, Package, Download, Tag
+  XCircle, TrendingUp, AlertTriangle, Package, Download, Tag, Receipt, Printer, Search
 } from 'lucide-react';
+
+const RANGE_OPTIONS = [
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: 'week', label: 'Last 7 Days' },
+  { value: 'month', label: 'Last 30 Days' },
+  { value: 'custom', label: 'Custom' },
+] as const;
 
 export const ReportsDashboardPage: React.FC = () => {
   const [reports, setReports] = useState<ReportsSummary | null>(null);
@@ -20,6 +31,18 @@ export const ReportsDashboardPage: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // Bills for selected period
+  const [bills, setBills] = useState<OrderResponse[]>([]);
+  const [billsLoading, setBillsLoading] = useState(true);
+  const [billsPage, setBillsPage] = useState(1);
+  const [billsTotalPages, setBillsTotalPages] = useState(1);
+  const [billsTotalCount, setBillsTotalCount] = useState(0);
+  const [billChannelFilter, setBillChannelFilter] = useState<'ALL' | 'COUNTER' | 'ONLINE' | 'UNPAID'>('ALL');
+  const [billSearch, setBillSearch] = useState('');
+  const [receiptBill, setReceiptBill] = useState<CounterBillResponse | null>(null);
+  const [printingOrderId, setPrintingOrderId] = useState<string | null>(null);
+  const billsRequestVersion = useRef(0);
 
   useEffect(() => {
     if (showItems) document.getElementById('items-sold')?.scrollIntoView({ block: 'start' });
@@ -91,7 +114,84 @@ export const ReportsDashboardPage: React.FC = () => {
     }
   };
 
-  useEffect(() => { loadReports(); }, [loadReports]);
+  const loadBills = React.useCallback(async (targetPage: number = 1) => {
+    const dates = getDates(rangeType);
+    if (!dates.start || !dates.end) {
+      setBills([]);
+      setBillsTotalCount(0);
+      setBillsTotalPages(1);
+      setBillsLoading(false);
+      return;
+    }
+    if (rangeType === 'custom' && new Date(dates.start) > new Date(dates.end)) {
+      setBills([]);
+      setBillsTotalCount(0);
+      setBillsTotalPages(1);
+      setBillsLoading(false);
+      return;
+    }
+
+    const version = ++billsRequestVersion.current;
+    setBillsLoading(true);
+    try {
+      const startUtc = `${dates.start}T00:00:00.000Z`;
+      const endObj = new Date(`${dates.end}T00:00:00.000Z`);
+      endObj.setUTCDate(endObj.getUTCDate() + 1);
+      const endUtc = endObj.toISOString();
+
+      const res = await adminApi.getOrders(targetPage, 20, undefined, startUtc, endUtc);
+      if (version !== billsRequestVersion.current) return;
+      if (res.succeeded && res.data) {
+        const data = res.data as unknown as Record<string, unknown>;
+        const items = Array.isArray(data.items)
+          ? (data.items as OrderResponse[])
+          : Array.isArray(data.Items)
+            ? (data.Items as OrderResponse[])
+            : [];
+        setBills(items);
+        setBillsPage(targetPage);
+        setBillsTotalPages(Number(data.totalPages ?? data.TotalPages ?? 1) || 1);
+        setBillsTotalCount(Number(data.totalCount ?? data.TotalCount ?? items.length) || 0);
+      } else {
+        setBills([]);
+        setBillsTotalCount(0);
+        setBillsTotalPages(1);
+      }
+    } catch (err) {
+      console.error(err);
+      if (version === billsRequestVersion.current) {
+        setBills([]);
+      }
+    } finally {
+      if (version === billsRequestVersion.current) {
+        setBillsLoading(false);
+      }
+    }
+  }, [rangeType, getDates]);
+
+  const handlePrintBill = async (orderId: string) => {
+    setPrintingOrderId(orderId);
+    try {
+      const res = await counterBillingApi.getBillById(orderId);
+      if (res.succeeded && res.data) {
+        setReceiptBill(res.data);
+        setTimeout(() => {
+          window.print();
+        }, 150);
+      } else {
+        setError(res.message ?? 'Unable to load receipt for printing.');
+      }
+    } catch {
+      setError('Failed to retrieve receipt details.');
+    } finally {
+      setPrintingOrderId(null);
+    }
+  };
+
+  useEffect(() => {
+    void loadReports();
+    void loadBills(1);
+  }, [loadReports, loadBills]);
 
   const renderDailySalesChart = () => {
     if (!reports?.dailySales || reports.dailySales.length === 0) {
@@ -147,20 +247,41 @@ export const ReportsDashboardPage: React.FC = () => {
 
 
 
+  const selectedRangeLabel = RANGE_OPTIONS.find(o => o.value === rangeType)?.label ?? 'Selected Period';
+  const filteredBills = bills.filter(bill => {
+    const channelUpper = (bill.channel || '').toUpperCase();
+    const statusUpper = (bill.status || '').toUpperCase();
+    const matchesChannel =
+      billChannelFilter === 'ALL'
+        ? true
+        : billChannelFilter === 'COUNTER'
+          ? channelUpper === 'COUNTER'
+          : billChannelFilter === 'ONLINE'
+            ? channelUpper !== 'COUNTER'
+            : statusUpper === 'PENDINGPAYMENT';
+    const q = billSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      bill.orderNumber.toLowerCase().includes(q) ||
+      (bill.customerName && bill.customerName.toLowerCase().includes(q)) ||
+      (bill.customerPhone && bill.customerPhone.includes(q));
+    return matchesChannel && matchesSearch;
+  });
+
   return (
     <AppShell title={showItems ? "Items Sold Today" : todayOnly ? "Today’s Revenue" : "Business Analytics"}>
-      <div className="space-y-6 pb-12">
+      <div className="space-y-6 pb-12 print:hidden">
         {/* Controls */}
         <div className="bg-white p-4 border border-gray-100 rounded-2xl shadow-sm flex flex-col lg:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap gap-2 w-full lg:w-auto">
-            {(['today', 'yesterday', 'week', 'month', 'custom'] as const).map(type => (
+            {RANGE_OPTIONS.map(option => (
               <button
-                key={type} onClick={() => setRangeType(type)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wide transition-all ${
-                  rangeType === type ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30' : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
+                key={option.value} onClick={() => setRangeType(option.value)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
+                  rangeType === option.value ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30' : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
                 }`}
               >
-                {type}
+                {option.label}
               </button>
             ))}
           </div>
@@ -177,8 +298,8 @@ export const ReportsDashboardPage: React.FC = () => {
             <button onClick={handleExport} disabled={loading || exporting} className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl font-semibold text-sm flex items-center transition-colors disabled:opacity-50">
               <Download className={`w-4 h-4 mr-2 ${exporting ? 'animate-bounce' : ''}`} /> Export Excel
             </button>
-            <button onClick={loadReports} disabled={loading} className="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl text-gray-600 disabled:opacity-50 transition-colors">
-              <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+            <button onClick={() => { void loadReports(); void loadBills(billsPage); }} disabled={loading || billsLoading} className="p-2 bg-gray-50 hover:bg-gray-100 rounded-xl text-gray-600 disabled:opacity-50 transition-colors cursor-pointer">
+              <RefreshCw className={`w-5 h-5 ${loading || billsLoading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -364,7 +485,190 @@ export const ReportsDashboardPage: React.FC = () => {
             </CardContent>
           </Card>
         </div>
+        {/* Bills in Selected Period */}
+        <Card className="border-none shadow-sm">
+          <CardHeader className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+              <CardTitle className="text-lg flex items-center">
+                <Receipt className="w-5 h-5 mr-2 text-emerald-600" />
+                Bills ({selectedRangeLabel})
+              </CardTitle>
+              <CardDescription>
+                {billsLoading
+                  ? 'Loading bills...'
+                  : `${billsTotalCount} ${billsTotalCount === 1 ? 'bill' : 'bills'} found in selected date range`}
+              </CardDescription>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                { key: 'ALL', label: 'All' },
+                { key: 'COUNTER', label: 'Counter' },
+                { key: 'ONLINE', label: 'Online QR' },
+                { key: 'UNPAID', label: 'Unpaid' },
+              ] as const).map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setBillChannelFilter(tab.key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    billChannelFilter === tab.key
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={billSearch}
+                  onChange={e => setBillSearch(e.target.value)}
+                  placeholder="Bill #, customer..."
+                  className="pl-8 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {billsLoading ? (
+              <div className="py-8 text-center text-sm text-gray-400 flex items-center justify-center gap-2">
+                <RefreshCw className="w-4 h-4 animate-spin text-emerald-500" />
+                Loading bills...
+              </div>
+            ) : filteredBills.length === 0 ? (
+              <div className="py-8 text-center text-sm text-gray-400">
+                No bills found for the selected period and filter.
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                        <th className="py-2.5 pr-4">Bill #</th>
+                        <th className="py-2.5 pr-4">Date &amp; Time</th>
+                        <th className="py-2.5 pr-4">Type</th>
+                        <th className="py-2.5 pr-4">Items</th>
+                        <th className="py-2.5 pr-4">Status</th>
+                        <th className="py-2.5 pr-4 text-right">Total</th>
+                        <th className="py-2.5 text-right">Receipt</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {filteredBills.map(bill => {
+                        const statusUpper = (bill.status || '').toUpperCase();
+                        const isCounter = (bill.channel || '').toUpperCase() === 'COUNTER';
+                        const itemsSummary = (bill.items || [])
+                          .map(i => `${i.quantity}x ${i.itemName}`)
+                          .join(', ');
+                        const fulfillmentLabel =
+                          (bill.fulfillmentType || '').toUpperCase() === 'DINEIN'
+                            ? 'Dine in'
+                            : 'Takeaway';
+
+                        return (
+                          <tr key={bill.id} className="hover:bg-gray-50/70">
+                            <td className="py-3 pr-4 font-bold text-gray-900 whitespace-nowrap">
+                              #{bill.orderNumber}
+                              {bill.customerName && (
+                                <div className="text-[11px] font-normal text-gray-500">
+                                  {bill.customerName}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4 text-xs text-gray-600 whitespace-nowrap">
+                              {new Date(bill.createdAtUtc).toLocaleString('en-GB', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: true,
+                              })}
+                            </td>
+                            <td className="py-3 pr-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  isCounter
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-sky-50 text-sky-700'
+                                }`}
+                              >
+                                {isCounter ? 'Counter' : 'Online QR'} · {fulfillmentLabel}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-4 text-xs text-gray-700 max-w-xs truncate" title={itemsSummary}>
+                              {itemsSummary || '—'}
+                            </td>
+                            <td className="py-3 pr-4 whitespace-nowrap">
+                              <Badge
+                                variant={
+                                  statusUpper === 'PAID'
+                                    ? 'emerald'
+                                    : statusUpper === 'CANCELLED'
+                                      ? 'rose'
+                                      : 'amber'
+                                }
+                                size="sm"
+                              >
+                                {statusUpper === 'PENDINGPAYMENT' ? 'UNPAID' : statusUpper}
+                              </Badge>
+                            </td>
+                            <td className="py-3 pr-4 text-right font-bold text-gray-900 tabular-nums whitespace-nowrap">
+                              ₹{bill.total.toFixed(2)}
+                            </td>
+                            <td className="py-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                disabled={printingOrderId === bill.id}
+                                onClick={() => void handlePrintBill(bill.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-xs font-semibold text-gray-700 cursor-pointer disabled:opacity-50"
+                                title="Print 80mm receipt + kitchen slip"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                {printingOrderId === bill.id ? 'Loading...' : 'Print'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {billsTotalPages > 1 && (
+                  <div className="flex items-center justify-between pt-4 mt-2 border-t border-gray-100">
+                    <button
+                      type="button"
+                      disabled={billsPage <= 1 || billsLoading}
+                      onClick={() => void loadBills(billsPage - 1)}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-xs text-gray-500 font-medium">
+                      Page {billsPage} of {billsTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={billsPage >= billsTotalPages || billsLoading}
+                      onClick={() => void loadBills(billsPage + 1)}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
       </div>
+
+      {receiptBill && <ThermalReceipt bill={receiptBill} reprint />}
     </AppShell>
   );
 };
